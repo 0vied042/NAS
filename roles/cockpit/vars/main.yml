@@ -1,0 +1,3 @@
+---
+cockpit_service: cockpit.socket
+cockpit_allowed_group: nas-admins

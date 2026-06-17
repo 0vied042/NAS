@@ -1,0 +1,18 @@
+---
+# Configuración del almacenamiento
+# Aplica: storage
+# Formatea el disco, monta Btrfs, configura snapper y scrub.
+#
+# ATENCIÓN: la primera ejecución en un disco nuevo lo formatea.
+# Uso: ansible-playbook playbooks/storage.yml
+
+- name: Configuración del almacenamiento
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: storage
+      tags: [storage]

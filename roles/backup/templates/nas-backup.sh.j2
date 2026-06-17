@@ -1,0 +1,44 @@
+#!/bin/bash
+# nas-backup.sh — gestionado por Ansible, no editar manualmente
+# Backup diferencial rsync de {{ backup_source }} → {{ backup_dest }}
+# Ejecutado por systemd timer: {{ backup_schedule }}
+
+set -euo pipefail
+
+SOURCE="{{ backup_source }}"
+DEST="{{ backup_dest }}"
+LOG="{{ backup_log }}"
+RSYNC_OPTS="{{ backup_rsync_opts }}"
+DATE=$(date '+%Y-%m-%d %H:%M:%S')
+
+log() {
+    echo "[${DATE}] $*" | tee -a "${LOG}"
+}
+
+log "=== Inicio backup NAS ==="
+log "Origen : ${SOURCE}"
+log "Destino: ${DEST}"
+
+# Verificar que el destino está montado
+if ! mountpoint -q "${DEST%/}" 2>/dev/null; then
+    log "ERROR: El destino ${DEST} no está montado. Abortando."
+    exit 1
+fi
+
+# Verificar espacio disponible (mínimo 1GB)
+AVAILABLE=$(df -BG "${DEST}" | awk 'NR==2{print $4}' | tr -d 'G')
+if [ "${AVAILABLE:-0}" -lt 1 ]; then
+    log "ERROR: Espacio insuficiente en ${DEST} (${AVAILABLE}GB disponibles)."
+    exit 1
+fi
+
+log "Iniciando rsync..."
+rsync ${RSYNC_OPTS} "${SOURCE}" "${DEST}" 2>&1 | tee -a "${LOG}"
+EXIT_CODE=${PIPESTATUS[0]}
+
+if [ ${EXIT_CODE} -eq 0 ]; then
+    log "=== Backup completado correctamente ==="
+else
+    log "=== ERROR: rsync terminó con código ${EXIT_CODE} ==="
+    exit ${EXIT_CODE}
+fi

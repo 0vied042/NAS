@@ -1,0 +1,12 @@
+---
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║  Suite completa de pruebas — NAS Automatizado                   ║
+# ║  Ejecuta: funcionales + rendimiento + seguridad + informe       ║
+# ║                                                                  ║
+# ║  Uso: ansible-playbook pruebas/run_all.yml                      ║
+# ╚══════════════════════════════════════════════════════════════════╝
+
+- import_playbook: 01_funcionales.yml
+- import_playbook: 02_rendimiento.yml
+- import_playbook: 03_seguridad.yml
+- import_playbook: informe.yml

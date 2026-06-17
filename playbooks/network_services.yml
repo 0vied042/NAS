@@ -1,0 +1,17 @@
+---
+# Servicios de red
+# Aplica: samba + nfs
+# Uso: ansible-playbook playbooks/network_services.yml
+
+- name: Configuración de servicios de red
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: samba
+      tags: [samba]
+    - role: nfs
+      tags: [nfs]

@@ -1,0 +1,60 @@
+---
+# Tareas del rol cockpit — panel web de monitorización (OPCIONAL)
+# Solo se ejecuta si nas_cockpit_enabled: true
+
+- name: Instalar Cockpit y plugins
+  ansible.builtin.apt:
+    name: "{{ cockpit_packages }}"
+    state: present
+    update_cache: true
+  when: cockpit_enabled | bool
+
+- name: Abrir puerto de Cockpit en UFW (solo red local)
+  community.general.ufw:
+    rule: allow
+    port: "{{ cockpit_port }}"
+    proto: tcp
+    src: "{{ nas_network }}"
+    comment: "Cockpit — acceso restringido a red local"
+  when: cockpit_enabled | bool
+  notify: Recargar UFW
+
+- name: Restringir Cockpit al grupo nas-admins
+  ansible.builtin.copy:
+    dest: /etc/cockpit/cockpit.conf
+    content: |
+      [WebService]
+      AllowUnencrypted = false
+
+      [Session]
+      Banner = /etc/cockpit/banner.txt
+    owner: root
+    group: root
+    mode: "0644"
+  when: cockpit_enabled | bool
+
+- name: Crear banner de acceso de Cockpit
+  ansible.builtin.copy:
+    dest: /etc/cockpit/banner.txt
+    content: |
+      NAS Doméstico — Acceso restringido a administradores.
+      Este sistema está gestionado por Ansible.
+    owner: root
+    group: root
+    mode: "0644"
+  when: cockpit_enabled | bool
+
+- name: Habilitar y arrancar Cockpit
+  ansible.builtin.service:
+    name: "{{ cockpit_service }}"
+    state: started
+    enabled: true
+  when: cockpit_enabled | bool
+
+- name: Deshabilitar Cockpit si está desactivado en variables
+  ansible.builtin.service:
+    name: "{{ cockpit_service }}"
+    state: stopped
+    enabled: false
+  when: not (cockpit_enabled | bool)
+  failed_when: false

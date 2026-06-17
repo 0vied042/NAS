@@ -1,0 +1,10 @@
+---
+storage_packages:
+  - btrfs-progs
+  - snapper
+  - hdparm
+  - smartmontools
+  - util-linux
+
+storage_snapper_service: snapperd
+storage_scrub_service: btrfs-scrub@{{ nas_data_mount | replace('/', '-') | regex_replace('^-', '') }}

@@ -1,0 +1,158 @@
+---
+# Tareas del rol storage — Btrfs, Snapper, scrubbing
+
+# ── Paquetes ──────────────────────────────────────────────────────────────────
+- name: Instalar paquetes de almacenamiento
+  ansible.builtin.apt:
+    name: "{{ storage_packages }}"
+    state: present
+    update_cache: true
+
+# ── Filesystem Btrfs ──────────────────────────────────────────────────────────
+- name: Verificar si el disco de datos ya tiene filesystem
+  ansible.builtin.command: blkid -s TYPE -o value {{ storage_data_disk }}
+  register: disk_type
+  changed_when: false
+  failed_when: false
+
+- name: Crear filesystem Btrfs en el disco de datos
+  community.general.filesystem:
+    fstype: btrfs
+    dev: "{{ storage_data_disk }}"
+    opts: "-L {{ storage_data_label }}"
+    force: false
+  when: disk_type.stdout == ""
+
+# ── Punto de montaje y subvolúmenes ───────────────────────────────────────────
+- name: Crear punto de montaje temporal para crear subvolúmenes
+  ansible.builtin.file:
+    path: /mnt/btrfs-root
+    state: directory
+    mode: "0755"
+
+- name: Montar raíz Btrfs temporalmente
+  ansible.posix.mount:
+    path: /mnt/btrfs-root
+    src: "LABEL={{ storage_data_label }}"
+    fstype: btrfs
+    opts: defaults
+    state: mounted
+
+- name: Crear subvolúmenes Btrfs
+  ansible.builtin.command: btrfs subvolume create /mnt/btrfs-root/{{ item.name }}
+  args:
+    creates: /mnt/btrfs-root/{{ item.name }}
+  loop: "{{ nas_btrfs_subvolumes }}"
+
+- name: Desmontar raíz Btrfs temporal
+  ansible.posix.mount:
+    path: /mnt/btrfs-root
+    state: unmounted
+
+- name: Crear directorio de montaje del subvolumen de datos
+  ansible.builtin.file:
+    path: "{{ storage_data_mount }}"
+    state: directory
+    mode: "0755"
+
+- name: Montar subvolumen @data con opciones Btrfs
+  ansible.posix.mount:
+    path: "{{ storage_data_mount }}"
+    src: "LABEL={{ storage_data_label }}"
+    fstype: btrfs
+    opts: "{{ storage_btrfs_mount_options }},subvol=@data"
+    state: mounted
+
+- name: Establecer ACLs por defecto en directorio de datos
+  ansible.posix.acl:
+    path: "{{ storage_data_mount }}"
+    entity: nas-users
+    etype: group
+    permissions: rwx
+    default: true
+    state: present
+  when: storage_data_mount is defined
+
+# ── Directorios de datos ──────────────────────────────────────────────────────
+- name: Crear directorios de shares en el volumen de datos
+  ansible.builtin.file:
+    path: "{{ storage_data_mount }}/{{ item.name }}"
+    state: directory
+    owner: root
+    group: nas-users
+    mode: "0775"
+  loop: "{{ nas_shares }}"
+  when: nas_shares is defined
+
+# ── Snapper ───────────────────────────────────────────────────────────────────
+- name: Desplegar configuración de Snapper
+  ansible.builtin.template:
+    src: snapper-config.j2
+    dest: "/etc/snapper/configs/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0640"
+  loop: "{{ storage_snapper_configs }}"
+  notify: Reiniciar snapper
+
+- name: Registrar configuraciones en /etc/default/snapper
+  ansible.builtin.lineinfile:
+    path: /etc/default/snapper
+    regexp: '^SNAPPER_CONFIGS='
+    line: 'SNAPPER_CONFIGS="{{ storage_snapper_configs | map(attribute="name") | join(" ") }}"'
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar snapper
+
+- name: Habilitar y arrancar snapperd
+  ansible.builtin.service:
+    name: snapperd
+    state: started
+    enabled: true
+
+- name: Habilitar timer de snapshots de Snapper
+  ansible.builtin.service:
+    name: snapper-timeline.timer
+    state: started
+    enabled: true
+
+- name: Habilitar timer de limpieza de Snapper
+  ansible.builtin.service:
+    name: snapper-cleanup.timer
+    state: started
+    enabled: true
+
+# ── Scrubbing Btrfs ───────────────────────────────────────────────────────────
+- name: Desplegar unit service de scrubbing Btrfs
+  ansible.builtin.template:
+    src: btrfs-scrub.service.j2
+    dest: /etc/systemd/system/nas-btrfs-scrub.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar systemd
+
+- name: Desplegar timer de scrubbing Btrfs
+  ansible.builtin.template:
+    src: btrfs-scrub.timer.j2
+    dest: /etc/systemd/system/nas-btrfs-scrub.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar systemd
+
+- name: Habilitar y arrancar timer de scrubbing
+  ansible.builtin.service:
+    name: nas-btrfs-scrub.timer
+    state: started
+    enabled: true
+
+# ── SMART monitoring ──────────────────────────────────────────────────────────
+- name: Habilitar smartd para monitorización de disco
+  ansible.builtin.service:
+    name: smartd
+    state: started
+    enabled: true
+  failed_when: false

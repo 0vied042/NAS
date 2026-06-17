@@ -1,0 +1,57 @@
+╔══════════════════════════════════════════════════════════════════════╗
+║              INFORME DE PRUEBAS — NAS AUTOMATIZADO                  ║
+╚══════════════════════════════════════════════════════════════════════╝
+
+  Fecha   : {{ ansible_date_time.date }}
+  Hora    : {{ ansible_date_time.time }}
+  Host    : {{ ansible_hostname }}
+  SO      : {{ ansible_distribution }} {{ ansible_distribution_version }}
+  Kernel  : {{ ansible_kernel }}
+
+══════════════════════════════════════════════════════════════════════
+  RESUMEN GLOBAL
+══════════════════════════════════════════════════════════════════════
+
+  Total tests : {{ total_tests }}
+  Pasados     : {{ total_pass }}
+  Fallidos    : {{ total_fail }}
+  Tasa éxito  : {{ ((total_pass | int / (total_tests | int)) * 100) | round(1) if total_tests | int > 0 else 0 }}%
+
+══════════════════════════════════════════════════════════════════════
+  RESUMEN POR CATEGORÍA
+══════════════════════════════════════════════════════════════════════
+
+  Funcionales  : {{ stats_funcionales.pass }}/{{ stats_funcionales.total }} PASS  ({{ ((stats_funcionales.pass | int / (stats_funcionales.total | int)) * 100) | round(1) if stats_funcionales.total | int > 0 else 0 }}%)
+  Rendimiento  : {{ stats_rendimiento.pass }}/{{ stats_rendimiento.total }} PASS  ({{ ((stats_rendimiento.pass | int / (stats_rendimiento.total | int)) * 100) | round(1) if stats_rendimiento.total | int > 0 else 0 }}%)
+  Seguridad    : {{ stats_seguridad.pass }}/{{ stats_seguridad.total }} PASS  ({{ ((stats_seguridad.pass | int / (stats_seguridad.total | int)) * 100) | round(1) if stats_seguridad.total | int > 0 else 0 }}%)
+
+{% if resultados_funcionales | length > 0 %}
+══════════════════════════════════════════════════════════════════════
+  PRUEBAS FUNCIONALES ({{ stats_funcionales.pass }}/{{ stats_funcionales.total }})
+══════════════════════════════════════════════════════════════════════
+{% for test in resultados_funcionales %}
+  {{ '✅' if test.estado == 'PASS' else '❌' }} {{ test.id }} │ {{ test.estado }} │ {{ test.nombre }}
+     └─ {{ test.detalle }}
+{% endfor %}
+{% endif %}
+{% if resultados_rendimiento | length > 0 %}
+══════════════════════════════════════════════════════════════════════
+  PRUEBAS DE RENDIMIENTO ({{ stats_rendimiento.pass }}/{{ stats_rendimiento.total }})
+══════════════════════════════════════════════════════════════════════
+{% for test in resultados_rendimiento %}
+  {{ '✅' if test.estado == 'PASS' else '❌' }} {{ test.id }} │ {{ test.estado }} │ {{ test.nombre }}
+     └─ {{ test.detalle }}
+{% endfor %}
+{% endif %}
+{% if resultados_seguridad | length > 0 %}
+══════════════════════════════════════════════════════════════════════
+  PRUEBAS DE SEGURIDAD ({{ stats_seguridad.pass }}/{{ stats_seguridad.total }})
+══════════════════════════════════════════════════════════════════════
+{% for test in resultados_seguridad %}
+  {{ '✅' if test.estado == 'PASS' else '❌' }} {{ test.id }} │ {{ test.estado }} │ {{ test.nombre }}
+     └─ {{ test.detalle }}
+{% endfor %}
+{% endif %}
+══════════════════════════════════════════════════════════════════════
+  Generado por Ansible — {{ ansible_date_time.iso8601 }}
+══════════════════════════════════════════════════════════════════════

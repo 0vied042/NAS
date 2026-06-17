@@ -1,0 +1,49 @@
+---
+# Tareas del rol backup — backup rsync diferencial con systemd timer
+
+- name: Instalar rsync
+  ansible.builtin.apt:
+    name: "{{ backup_packages }}"
+    state: present
+
+- name: Desplegar script de backup
+  ansible.builtin.template:
+    src: nas-backup.sh.j2
+    dest: "{{ backup_script_path }}"
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Desplegar unit service de backup
+  ansible.builtin.template:
+    src: nas-backup.service.j2
+    dest: "/etc/systemd/system/{{ backup_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar systemd
+
+- name: Desplegar timer de backup
+  ansible.builtin.template:
+    src: nas-backup.timer.j2
+    dest: "/etc/systemd/system/{{ backup_service_name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recargar systemd
+
+- name: Crear fichero de log de backup
+  ansible.builtin.file:
+    path: "{{ backup_log }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0640"
+    modification_time: preserve
+    access_time: preserve
+
+- name: Habilitar y arrancar timer de backup
+  ansible.builtin.service:
+    name: "{{ backup_service_name }}.timer"
+    state: started
+    enabled: true

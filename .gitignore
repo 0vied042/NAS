@@ -1,0 +1,7 @@
+# Ignorar la contraseña maestra de Ansible Vault
+.vault_password_file
+
+# Ignorar carpetas temporales de desarrollo
+.idea/
+.vscode/
+*.log

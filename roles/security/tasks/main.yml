@@ -1,0 +1,86 @@
+---
+# Tareas del rol security — hardening del sistema
+
+- name: Instalar paquetes de seguridad
+  ansible.builtin.apt:
+    name: "{{ security_packages }}"
+    state: present
+    update_cache: true
+
+# ── SSH Hardening ─────────────────────────────────────────────────────────────
+- name: Desplegar sshd_config reforzado
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "sshd -t -f %s"
+    backup: true
+  notify: Reiniciar sshd
+
+# ── fail2ban ──────────────────────────────────────────────────────────────────
+- name: Desplegar jail.local de fail2ban
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar fail2ban
+
+- name: Habilitar y arrancar fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+# ── UFW ───────────────────────────────────────────────────────────────────────
+- name: Resetear UFW a política por defecto
+  community.general.ufw:
+    state: reset
+  changed_when: false
+
+- name: Política por defecto — denegar entrada, permitir salida
+  community.general.ufw:
+    default: "{{ item.default }}"
+    direction: "{{ item.direction }}"
+  loop:
+    - { default: deny,  direction: incoming }
+    - { default: allow, direction: outgoing }
+
+- name: Permitir SSH en UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ security_ssh_port }}"
+    proto: tcp
+    comment: "SSH"
+
+- name: Aplicar reglas UFW adicionales definidas en group_vars
+  community.general.ufw:
+    rule: "{{ item.rule }}"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    comment: "{{ item.comment | default('') }}"
+  loop: "{{ nas_ufw_extra_rules | default([]) }}"
+
+- name: Habilitar UFW
+  community.general.ufw:
+    state: enabled
+    logging: "on"
+
+# ── Endurecimiento del sistema ────────────────────────────────────────────────
+- name: Deshabilitar acceso root por consola (securetty vacío)
+  ansible.builtin.copy:
+    dest: /etc/securetty
+    content: ""
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Configurar límites de contraseña en PAM
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-password
+    regexp: "pam_pwquality"
+    line: "password requisite pam_pwquality.so retry=3 minlen=12 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1"
+    state: present

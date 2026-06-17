@@ -1,0 +1,31 @@
+# /etc/fail2ban/jail.local — gestionado por Ansible, no editar manualmente
+
+[DEFAULT]
+# Ignorar red local
+ignoreip = 127.0.0.1/8 ::1 {{ nas_network }}
+
+bantime  = {{ security_fail2ban_bantime }}
+findtime = {{ security_fail2ban_findtime }}
+maxretry = {{ security_fail2ban_maxretry }}
+
+backend = systemd
+destemail = root@localhost
+sendername = Fail2Ban NAS
+action = %(action_)s
+
+# ── Protección SSH ────────────────────────────────────────────────────────────
+[sshd]
+enabled  = true
+port     = {{ security_ssh_port }}
+filter   = sshd
+logpath  = %(sshd_log)s
+maxretry = {{ security_fail2ban_maxretry }}
+bantime  = {{ security_fail2ban_bantime }}
+
+# ── Protección Samba ──────────────────────────────────────────────────────────
+[samba]
+enabled  = true
+port     = 139,445
+filter   = samba
+logpath  = /var/log/samba/log.smbd
+maxretry = {{ security_fail2ban_maxretry }}

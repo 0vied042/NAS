@@ -1,0 +1,177 @@
+---
+# ─── SISTEMA BASE ────────────────────────────────────────────────────────────
+
+nas_hostname: "nas-server"
+nas_domain: "local"
+nas_fqdn: "{{ nas_hostname }}.{{ nas_domain }}"
+
+# Paquetes adicionales a instalar en el sistema base (opcional — eliminar lista para usar solo los de common)
+nas_extra_packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - rsync
+  - acl
+  - lsof
+  - net-tools
+  - dnsutils
+  - smartmontools
+  - hdparm
+  - tree
+  - unzip
+
+# ─── RED ─────────────────────────────────────────────────────────────────────
+
+nas_ip_address: "192.168.1.50"
+nas_netmask: "255.255.255.0"
+nas_gateway: "192.168.1.1"
+nas_dns_servers:
+  - "1.1.1.1"
+  - "8.8.8.8"
+nas_network: "192.168.1.0/24"
+
+# ─── ALMACENAMIENTO ──────────────────────────────────────────────────────────
+
+# Disco de datos (identificar con: lsblk -o NAME,SIZE,TYPE,MODEL)
+nas_data_disk: "/dev/sdb"
+nas_data_mount: "/mnt/data"
+nas_data_label: "nas-data"
+
+# Opciones de montaje Btrfs
+nas_btrfs_mount_options: "noatime,compress=zstd:3,space_cache=v2,autodefrag"
+
+# Subvolúmenes Btrfs a crear
+nas_btrfs_subvolumes:
+  - name: "@data"
+    path: "{{ nas_data_mount }}"
+  - name: "@snapshots"
+    path: "{{ nas_data_mount }}/.snapshots"
+
+# Configuración de Snapper
+nas_snapper_configs:
+  - name: "data"
+    mountpoint: "{{ nas_data_mount }}"
+    timeline_create: "yes"
+    timeline_cleanup: "yes"
+    hourly_limit: 10
+    daily_limit: 7
+    weekly_limit: 4
+    monthly_limit: 6
+    yearly_limit: 1
+
+# Schedule de scrubbing Btrfs (formato OnCalendar de systemd)
+nas_scrub_schedule: "monthly"
+
+# ─── USUARIOS ────────────────────────────────────────────────────────────────
+
+# Grupos del sistema
+nas_groups:
+  - name: nas-admins
+    gid: 2000
+  - name: nas-users
+    gid: 2001
+
+# Usuarios del sistema
+# password_hash: generado con mkpasswd --method=sha-512
+# Las claves SSH y contraseñas reales van en vault/secrets.yml
+nas_users:
+  - name: alejandro
+    uid: 2001
+    group: nas-admins
+    groups:
+      - nas-admins
+      - nas-users
+    shell: /bin/bash
+    comment: "Administrador NAS"
+    # La clave SSH viene del vault: vault_users.alejandro.pubkey
+    # El hash de contraseña viene del vault: vault_users.alejandro.password_hash
+
+# ─── SAMBA ───────────────────────────────────────────────────────────────────
+
+nas_samba_workgroup: "WORKGROUP"
+nas_samba_server_string: "NAS Doméstico"
+
+# Definición de shares
+# valid_users/write_list: lista de usuarios o @grupo
+nas_shares:
+  - name: "datos"
+    path: "{{ nas_data_mount }}/datos"
+    comment: "Datos compartidos"
+    valid_users: "@nas-users @nas-admins"
+    write_list: "@nas-admins"
+    create_mask: "0664"
+    dir_mask: "0775"
+    browseable: "yes"
+    read_only: "no"
+
+  - name: "fotos"
+    path: "{{ nas_data_mount }}/fotos"
+    comment: "Fotos y vídeos"
+    valid_users: "@nas-users @nas-admins"
+    write_list: "@nas-users @nas-admins"
+    create_mask: "0664"
+    dir_mask: "0775"
+    browseable: "yes"
+    read_only: "no"
+
+  - name: "backups"
+    path: "{{ nas_data_mount }}/backups"
+    comment: "Copias de seguridad"
+    valid_users: "@nas-admins"
+    write_list: "@nas-admins"
+    create_mask: "0660"
+    dir_mask: "0770"
+    browseable: "yes"
+    read_only: "no"
+
+# ─── NFS ─────────────────────────────────────────────────────────────────────
+
+# Exportaciones NFS v4
+nas_nfs_exports:
+  - path: "{{ nas_data_mount }}/datos"
+    clients:
+      - host: "{{ nas_network }}"
+        options: "rw,sync,no_subtree_check,no_root_squash"
+
+  - path: "{{ nas_data_mount }}/fotos"
+    clients:
+      - host: "{{ nas_network }}"
+        options: "rw,sync,no_subtree_check,no_root_squash"
+
+
+
+# ─── SEGURIDAD ───────────────────────────────────────────────────────────────
+
+# SSH
+nas_ssh_port: 22
+nas_ssh_permit_root_login: "no"
+nas_ssh_password_auth: "no"
+nas_ssh_max_auth_tries: 3
+nas_ssh_client_alive_interval: 300
+nas_ssh_client_alive_count_max: 2
+
+# fail2ban
+nas_fail2ban_maxretry: 5
+nas_fail2ban_bantime: 3600
+nas_fail2ban_findtime: 600
+
+# UFW — puertos a abrir (además de los que abren los roles)
+nas_ufw_extra_rules:
+  - port: "22"
+    proto: tcp
+    rule: allow
+    comment: "SSH"
+
+# ─── COCKPIT (opcional) ───────────────────────────────────────────────────────
+
+nas_cockpit_enabled: false
+nas_cockpit_port: 9090
+
+# ─── BACKUP ──────────────────────────────────────────────────────────────────
+
+nas_backup_source: "{{ nas_data_mount }}/"
+nas_backup_dest: "/mnt/backup-ext/"
+nas_backup_schedule: "Sun *-*-* 03:00:00"   # Domingos a las 3:00
+nas_backup_log: "/var/log/nas-backup.log"
+nas_backup_rsync_opts: "-aAXv --delete --exclude='/.snapshots'"

@@ -1,0 +1,15 @@
+---
+# Variables globales aplicables a todos los hosts
+
+# Timezone
+system_timezone: "Europe/Madrid"
+
+# Locale
+system_locale: "es_ES.UTF-8"
+system_language: "es_ES.UTF-8"
+
+# Editor por defecto
+system_default_editor: "/usr/bin/vim"
+
+# Versión objetivo de Debian
+debian_version: "bookworm"

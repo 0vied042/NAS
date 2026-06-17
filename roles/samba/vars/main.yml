@@ -1,0 +1,7 @@
+---
+samba_packages:
+  - samba
+  - samba-common
+  - samba-common-bin
+samba_service: smbd
+samba_config: /etc/samba/smb.conf

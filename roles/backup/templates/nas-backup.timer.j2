@@ -1,0 +1,15 @@
+# /etc/systemd/system/nas-backup.timer
+# Gestionado por Ansible — no editar manualmente
+
+[Unit]
+Description=Timer de backup NAS semanal
+Documentation=https://github.com/tu-usuario/nas-ansible
+
+[Timer]
+# Schedule: {{ backup_schedule }}
+OnCalendar={{ backup_schedule }}
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

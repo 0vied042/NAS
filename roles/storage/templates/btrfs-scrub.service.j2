@@ -1,0 +1,15 @@
+# /etc/systemd/system/nas-btrfs-scrub.service
+# Gestionado por Ansible — no editar manualmente
+
+[Unit]
+Description=Btrfs scrub en {{ storage_data_mount }}
+Documentation=man:btrfs-scrub(8)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/btrfs scrub start -Bd {{ storage_data_mount }}
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=btrfs-scrub
+IOSchedulingClass=idle

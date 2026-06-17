@@ -1,0 +1,13 @@
+---
+- name: Exportar NFS
+  ansible.builtin.command: exportfs -ra
+  changed_when: true
+
+- name: Reiniciar NFS
+  ansible.builtin.service:
+    name: nfs-kernel-server
+    state: restarted
+
+- name: Recargar UFW
+  community.general.ufw:
+    state: reloaded

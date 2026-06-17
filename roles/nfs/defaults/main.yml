@@ -1,0 +1,2 @@
+---
+nfs_exports: "{{ nas_nfs_exports }}"

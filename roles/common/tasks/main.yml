@@ -1,0 +1,102 @@
+---
+# Tareas del rol common — configuración base del sistema
+
+# ── Hostname ──────────────────────────────────────────────────────────────────
+- name: Establecer hostname
+  ansible.builtin.hostname:
+    name: "{{ nas_hostname }}"
+    use: systemd
+
+- name: Desplegar /etc/hosts
+  ansible.builtin.template:
+    src: hosts.j2
+    dest: /etc/hosts
+    owner: root
+    group: root
+    mode: "0644"
+
+# ── Locale y timezone ─────────────────────────────────────────────────────────
+- name: Establecer timezone
+  community.general.timezone:
+    name: "{{ system_timezone }}"
+
+- name: Instalar paquetes de locale
+  ansible.builtin.apt:
+    name: locales
+    state: present
+
+- name: Generar locale
+  community.general.locale_gen:
+    name: "{{ system_locale }}"
+    state: present
+
+- name: Establecer locale del sistema
+  ansible.builtin.lineinfile:
+    path: /etc/default/locale
+    regexp: "^LANG="
+    line: "LANG={{ system_locale }}"
+    create: true
+    mode: "0644"
+
+# ── Actualización y paquetes base ─────────────────────────────────────────────
+- name: Actualizar caché de apt
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Actualizar todos los paquetes del sistema
+  ansible.builtin.apt:
+    upgrade: safe
+  register: apt_upgrade
+
+- name: Instalar paquetes base del sistema
+  ansible.builtin.apt:
+    name: "{{ common_packages + (nas_extra_packages | default([])) }}"
+    state: present
+
+# ── Sysctl ────────────────────────────────────────────────────────────────────
+- name: Aplicar parámetros de kernel (sysctl)
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+  loop: "{{ common_sysctl_params }}"
+
+# ── NTP / Chrony ──────────────────────────────────────────────────────────────
+- name: Asegurar que chrony está instalado y activo
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
+
+# ── Limpieza automática de paquetes ──────────────────────────────────────────
+- name: Configurar limpieza automática de apt
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/99autoremove
+    content: |
+      APT::Periodic::AutocleanInterval "7";
+      APT::Periodic::Unattended-Upgrade "0";
+    mode: "0644"
+
+# ── MOTD ─────────────────────────────────────────────────────────────────────
+- name: Desplegar MOTD personalizado
+  ansible.builtin.template:
+    src: motd.j2
+    dest: /etc/motd
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deshabilitar MOTD dinámico de Debian
+  ansible.builtin.file:
+    path: /etc/update-motd.d
+    state: directory
+    mode: "0755"
+
+# ── Limpieza de apt tras el play ──────────────────────────────────────────────
+- name: Eliminar dependencias innecesarias
+  ansible.builtin.apt:
+    autoremove: true
+    purge: true
+  when: apt_upgrade.changed

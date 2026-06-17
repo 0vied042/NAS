@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Informe de Pruebas — NAS Automatizado</title>
+    <style>
+        :root {
+            --pass: #22c55e;
+            --pass-bg: #f0fdf4;
+            --fail: #ef4444;
+            --fail-bg: #fef2f2;
+            --info: #3b82f6;
+            --info-bg: #eff6ff;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 2rem;
+        }
+
+        .container { max-width: 1100px; margin: 0 auto; }
+
+        /* ── Header ────────────────────────────────────────── */
+        .header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #2d5a88 100%);
+            color: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            box-shadow: var(--shadow);
+        }
+        .header h1 {
+            font-size: 1.8rem;
+            margin-bottom: 0.5rem;
+        }
+        .header .meta {
+            display: flex;
+            gap: 2rem;
+            flex-wrap: wrap;
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        .header .meta span { display: flex; align-items: center; gap: 0.4rem; }
+
+        /* ── Summary Cards ─────────────────────────────────── */
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .card {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+            border-left: 4px solid var(--border);
+            text-align: center;
+        }
+        .card.total   { border-left-color: var(--info); }
+        .card.pass    { border-left-color: var(--pass); }
+        .card.fail    { border-left-color: var(--fail); }
+        .card .number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .card.total .number   { color: var(--info); }
+        .card.pass .number    { color: var(--pass); }
+        .card.fail .number    { color: var(--fail); }
+        .card .label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.3rem;
+        }
+
+        /* ── Progress Bar ──────────────────────────────────── */
+        .progress-bar {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+            margin-bottom: 2rem;
+        }
+        .progress-bar h3 { margin-bottom: 0.8rem; font-size: 1rem; }
+        .bar-container {
+            background: #e2e8f0;
+            border-radius: 8px;
+            height: 30px;
+            overflow: hidden;
+            display: flex;
+        }
+        .bar-fill-pass {
+            background: var(--pass);
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            min-width: 40px;
+        }
+        .bar-fill-fail {
+            background: var(--fail);
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            min-width: 40px;
+        }
+
+        /* ── Section ───────────────────────────────────────── */
+        .section {
+            background: var(--card);
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+            margin-bottom: 2rem;
+            overflow: hidden;
+        }
+        .section-header {
+            padding: 1rem 1.5rem;
+            font-weight: 600;
+            font-size: 1.1rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .section-header .badge {
+            font-size: 0.8rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+        .badge-pass { background: var(--pass-bg); color: #166534; }
+        .badge-fail { background: var(--fail-bg); color: #991b1b; }
+
+        /* ── Table ─────────────────────────────────────────── */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            background: #f1f5f9;
+            padding: 0.7rem 1rem;
+            text-align: left;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+        }
+        td {
+            padding: 0.7rem 1rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+        tr:hover td { background: #f8fafc; }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-weight: 600;
+            font-size: 0.85rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 6px;
+        }
+        .status-pass {
+            background: var(--pass-bg);
+            color: #166534;
+        }
+        .status-fail {
+            background: var(--fail-bg);
+            color: #991b1b;
+        }
+
+        .detail {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            max-width: 400px;
+            word-break: break-word;
+        }
+
+        /* ── Footer ────────────────────────────────────────── */
+        .footer {
+            text-align: center;
+            padding: 1.5rem;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+
+        /* ── Responsive ────────────────────────────────────── */
+        @media (max-width: 768px) {
+            body { padding: 1rem; }
+            .header h1 { font-size: 1.3rem; }
+            .header .meta { flex-direction: column; gap: 0.5rem; }
+            td, th { padding: 0.5rem; font-size: 0.8rem; }
+        }
+
+        @media print {
+            body { padding: 0; }
+            .section { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- ═══ Header ════════════════════════════════════════════════════════ -->
+    <div class="header">
+        <h1>📋 Informe de Pruebas — NAS Automatizado</h1>
+        <div class="meta">
+            <span>📅 Fecha: 2026-05-31</span>
+            <span>🕐 Hora: 19:56:43</span>
+            <span>🖥️ Host: nas-server</span>
+            <span>🐧 SO: Debian 13.5</span>
+            <span>🧠 Kernel: 6.12.90+deb13.1-amd64</span>
+        </div>
+    </div>
+
+    <!-- ═══ Summary Cards ═════════════════════════════════════════════════ -->
+    <div class="summary">
+        <div class="card total">
+            <div class="number">39</div>
+            <div class="label">Tests totales</div>
+        </div>
+        <div class="card pass">
+            <div class="number">38</div>
+            <div class="label">Pasados ✅</div>
+        </div>
+        <div class="card fail">
+            <div class="number">1</div>
+            <div class="label">Fallidos ❌</div>
+        </div>
+        <div class="card fail">
+            <div class="number">97.4%</div>
+            <div class="label">Tasa de éxito</div>
+        </div>
+    </div>
+
+    <!-- ═══ Progress Bar ══════════════════════════════════════════════════ -->
+    <div class="progress-bar">
+        <h3>Progreso global</h3>
+        <div class="bar-container">
+            <div class="bar-fill-pass" style="width: 97.4%">
+                38 PASS
+            </div>
+            <div class="bar-fill-fail" style="width: 2.6%">
+                1 FAIL
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Funcionales ═══════════════════════════════════════════════════ -->
+    <div class="section">
+        <div class="section-header">
+            🔧 Pruebas Funcionales (18)
+            <div>
+                <span class="badge badge-pass">✅ 17</span>
+                <span class="badge badge-fail">❌ 1</span>
+            </div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:60px">ID</th>
+                    <th style="width:80px">Estado</th>
+                    <th>Prueba</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>F01</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Conectividad SSH</td>
+                    <td class="detail">Conectado como ansible-admin</td>
+                </tr>
+                <tr>
+                    <td><strong>F02</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Sudo sin contraseña</td>
+                    <td class="detail">uid=0(root) gid=0(root) grupos=0(root)</td>
+                </tr>
+                <tr>
+                    <td><strong>F03</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Hostname correcto ({{ nas_hostname }})</td>
+                    <td class="detail">Hostname actual: nas-server</td>
+                </tr>
+                <tr>
+                    <td><strong>F04</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Montaje {{ nas_data_mount }}</td>
+                    <td class="detail">/mnt/data montado</td>
+                </tr>
+                <tr>
+                    <td><strong>F05</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Filesystem Btrfs</td>
+                    <td class="detail">Tipo: btrfs</td>
+                </tr>
+                <tr>
+                    <td><strong>F06</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Subvolúmenes Btrfs (@data)</td>
+                    <td class="detail">2 subvolumen(es) encontrado(s)</td>
+                </tr>
+                <tr>
+                    <td><strong>F07</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Opciones de montaje Btrfs</td>
+                    <td class="detail">rw,noatime,compress=zstd:3,ssd,discard=async,space_cache=v2,autodefrag,subvolid=256,subvol=/@data</td>
+                </tr>
+                <tr>
+                    <td><strong>F08</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Snapper configurado (config data)</td>
+                    <td class="detail">Configurar | Subvolumen
+-----------+-----------
+data       | /mnt/data</td>
+                </tr>
+                <tr>
+                    <td><strong>F09</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Escritura/lectura en almacenamiento</td>
+                    <td class="detail">Lectura/escritura OK en /mnt/data</td>
+                </tr>
+                <tr>
+                    <td><strong>F10</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Servicio Samba (smbd)</td>
+                    <td class="detail">smbd: running</td>
+                </tr>
+                <tr>
+                    <td><strong>F11</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Shares Samba (datos, fotos, backups)</td>
+                    <td class="detail">testparm OK</td>
+                </tr>
+                <tr>
+                    <td><strong>F12</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Directorios de shares existen</td>
+                    <td class="detail">3/3 directorios existen</td>
+                </tr>
+                <tr>
+                    <td><strong>F13</strong></td>
+                    <td><span class="status status-fail">❌ FAIL</span></td>
+                    <td>Servicio NFS (nfs-server)</td>
+                    <td class="detail">nfs-server: stopped</td>
+                </tr>
+                <tr>
+                    <td><strong>F14</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Exports NFS configurados</td>
+                    <td class="detail">5 línea(s) en /etc/exports</td>
+                </tr>
+                <tr>
+                    <td><strong>F15</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Timer de scrub Btrfs</td>
+                    <td class="detail">nas-btrfs-scrub.timer: active</td>
+                </tr>
+                <tr>
+                    <td><strong>F16</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Timer de backup</td>
+                    <td class="detail">nas-backup.timer: active</td>
+                </tr>
+                <tr>
+                    <td><strong>F17</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Servicio cron</td>
+                    <td class="detail">cron: running</td>
+                </tr>
+                <tr>
+                    <td><strong>F18</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Servicio chrony (NTP)</td>
+                    <td class="detail">chrony: running</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ═══ Rendimiento ═══════════════════════════════════════════════════ -->
+    <div class="section">
+        <div class="section-header">
+            ⚡ Pruebas de Rendimiento (7)
+            <div>
+                <span class="badge badge-pass">✅ 7</span>
+                <span class="badge badge-fail">❌ 0</span>
+            </div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:60px">ID</th>
+                    <th style="width:80px">Estado</th>
+                    <th>Métrica</th>
+                    <th>Resultado</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>R01</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Latencia de red (ping gateway)</td>
+                    <td class="detail">rtt min/avg/max/mdev = 0.342/1.442/3.974/1.420 ms</td>
+                </tr>
+                <tr>
+                    <td><strong>R02</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Escritura secuencial (256 MB)</td>
+                    <td class="detail">268435456 bytes (268 MB, 256 MiB) copied, 0,157855 s, 1,7 GB/s</td>
+                </tr>
+                <tr>
+                    <td><strong>R03</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Lectura secuencial (256 MB)</td>
+                    <td class="detail">268435456 bytes (268 MB, 256 MiB) copied, 0,0761744 s, 3,5 GB/s</td>
+                </tr>
+                <tr>
+                    <td><strong>R04</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>IOPS aleatorios (1000 ficheros 4KB)</td>
+                    <td class="detail">1234 ms — 810 IOPS (1000 ficheros de 4096 bytes)</td>
+                </tr>
+                <tr>
+                    <td><strong>R05</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Uso de CPU y memoria</td>
+                    <td class="detail">Load: 0,06, 0,01, 0,00 — Total: 15Gi | Usada: 907Mi | Libre: 14Gi</td>
+                </tr>
+                <tr>
+                    <td><strong>R06</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Espacio en disco</td>
+                    <td class="detail">Total: 420G | Usado: 20M (1%) | Libre: 418G<br><small>Overall:
+    Device size:		 419.20GiB
+    Device allocated:		   3.02GiB
+    Device unallocated:		 416.17GiB
+    Device missing:		     0.00B
+    Device slack:		     0.00B
+    Used:			  14.47MiB
+   ...</small></td>
+                </tr>
+                <tr>
+                    <td><strong>R07</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Limpieza de ficheros de prueba</td>
+                    <td class="detail">Directorio /mnt/data/.test_rendimiento eliminado</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ═══ Seguridad ═════════════════════════════════════════════════════ -->
+    <div class="section">
+        <div class="section-header">
+            🔒 Pruebas de Seguridad (14)
+            <div>
+                <span class="badge badge-pass">✅ 14</span>
+                <span class="badge badge-fail">❌ 0</span>
+            </div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:60px">ID</th>
+                    <th style="width:80px">Estado</th>
+                    <th>Prueba</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>S01</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Usuarios del sistema existen</td>
+                    <td class="detail">Usuarios verificados: alejandro</td>
+                </tr>
+                <tr>
+                    <td><strong>S02</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Grupos del sistema (nas-admins, nas-users)</td>
+                    <td class="detail">2/2 grupos encontrados</td>
+                </tr>
+                <tr>
+                    <td><strong>S03</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>GIDs correctos de grupos</td>
+                    <td class="detail">GIDs: 2000, 2001</td>
+                </tr>
+                <tr>
+                    <td><strong>S04</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Pertenencia a grupos correcta</td>
+                    <td class="detail">alejandro : nas-admins nas-users</td>
+                </tr>
+                <tr>
+                    <td><strong>S05</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Permisos de directorios de shares</td>
+                    <td class="detail">Grupo nas-users en 3/3 directorios</td>
+                </tr>
+                <tr>
+                    <td><strong>S06</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>SSH — PermitRootLogin no</td>
+                    <td class="detail">PermitRootLogin no</td>
+                </tr>
+                <tr>
+                    <td><strong>S07</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>SSH — PasswordAuthentication no</td>
+                    <td class="detail">PasswordAuthentication no</td>
+                </tr>
+                <tr>
+                    <td><strong>S08</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>SSH — PubkeyAuthentication yes</td>
+                    <td class="detail">PubkeyAuthentication yes</td>
+                </tr>
+                <tr>
+                    <td><strong>S09</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>fail2ban activo (jail sshd)</td>
+                    <td class="detail">fail2ban running, jail sshd activa</td>
+                </tr>
+                <tr>
+                    <td><strong>S10</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>UFW activo (deny incoming)</td>
+                    <td class="detail">Status: active</td>
+                </tr>
+                <tr>
+                    <td><strong>S11</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Puertos UFW (SSH, Samba, NFS)</td>
+                    <td class="detail">SSH(22):✓ SMB(445):✓ NFS(2049):✓</td>
+                </tr>
+                <tr>
+                    <td><strong>S12</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Permisos SSH (.ssh=0700, keys=0600)</td>
+                    <td class="detail">.ssh(0700):✓ authorized_keys(0600):✓</td>
+                </tr>
+                <tr>
+                    <td><strong>S13</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Sudoers ansible-admin</td>
+                    <td class="detail">Fichero existe y es válido</td>
+                </tr>
+                <tr>
+                    <td><strong>S14</strong></td>
+                    <td><span class="status status-pass">✅ PASS</span></td>
+                    <td>Parámetros sysctl de hardening</td>
+                    <td class="detail">Todos los parámetros sysctl correctos (5/5)</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ═══ Resumen por categoría ═════════════════════════════════════════ -->
+    <div class="section">
+        <div class="section-header">📊 Resumen por categoría</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Categoría</th>
+                    <th>Total</th>
+                    <th>Pass</th>
+                    <th>Fail</th>
+                    <th>Tasa</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>🔧 Funcionales</td>
+                    <td>18</td>
+                    <td><span class="status status-pass">17</span></td>
+                    <td><span class="status status-fail">1</span></td>
+                    <td>94.4%</td>
+                </tr>
+                <tr>
+                    <td>⚡ Rendimiento</td>
+                    <td>7</td>
+                    <td><span class="status status-pass">7</span></td>
+                    <td>0</td>
+                    <td>100.0%</td>
+                </tr>
+                <tr>
+                    <td>🔒 Seguridad</td>
+                    <td>14</td>
+                    <td><span class="status status-pass">14</span></td>
+                    <td>0</td>
+                    <td>100.0%</td>
+                </tr>
+                <tr style="font-weight: 700; background: #f1f5f9;">
+                    <td>📋 TOTAL</td>
+                    <td>39</td>
+                    <td><span class="status status-pass">38</span></td>
+                    <td><span class="status status-fail">1</span></td>
+                    <td>97.4%</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ═══ Footer ════════════════════════════════════════════════════════ -->
+    <div class="footer">
+        Generado automáticamente por Ansible — 2026-05-31T17:56:43Z<br>
+        NAS Automatizado — TFG
+    </div>
+
+</div>
+</body>
+</html>

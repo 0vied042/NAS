@@ -1,0 +1,47 @@
+---
+# Tareas del rol users — usuarios y grupos del NAS
+
+# ── Grupos ────────────────────────────────────────────────────────────────────
+- name: Crear grupos del sistema NAS
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid | default(omit) }}"
+    state: present
+  loop: "{{ users_groups }}"
+
+# ── Usuarios ─────────────────────────────────────────────────────────────────
+- name: Crear usuarios del NAS
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid | default(omit) }}"
+    group: "{{ item.group }}"
+    groups: "{{ item.groups | default([]) }}"
+    shell: "{{ item.shell | default('/bin/bash') }}"
+    comment: "{{ item.comment | default('') }}"
+    create_home: true
+    password: "{{ vault_users[item.name].password_hash | default('!') }}"
+    state: present
+  loop: "{{ users_list }}"
+  no_log: true
+
+# ── Claves SSH ────────────────────────────────────────────────────────────────
+- name: Añadir clave SSH pública a cada usuario
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ vault_users[item.name].pubkey }}"
+    state: present
+    exclusive: false
+  loop: "{{ users_list }}"
+  when:
+    - vault_users[item.name] is defined
+    - vault_users[item.name].pubkey is defined
+  no_log: true
+
+# ── Permisos de directorio home ───────────────────────────────────────────────
+- name: Establecer permisos correctos en directorios home
+  ansible.builtin.file:
+    path: "/home/{{ item.name }}"
+    owner: "{{ item.name }}"
+    group: "{{ item.group }}"
+    mode: "0750"
+  loop: "{{ users_list }}"

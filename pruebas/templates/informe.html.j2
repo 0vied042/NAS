@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Informe de Pruebas — NAS Automatizado</title>
+    <style>
+        :root {
+            --pass: #22c55e;
+            --pass-bg: #f0fdf4;
+            --fail: #ef4444;
+            --fail-bg: #fef2f2;
+            --info: #3b82f6;
+            --info-bg: #eff6ff;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            padding: 2rem;
+        }
+
+        .container { max-width: 1100px; margin: 0 auto; }
+
+        /* ── Header ────────────────────────────────────────── */
+        .header {
+            background: linear-gradient(135deg, #1e3a5f 0%, #2d5a88 100%);
+            color: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            box-shadow: var(--shadow);
+        }
+        .header h1 {
+            font-size: 1.8rem;
+            margin-bottom: 0.5rem;
+        }
+        .header .meta {
+            display: flex;
+            gap: 2rem;
+            flex-wrap: wrap;
+            font-size: 0.9rem;
+            opacity: 0.9;
+        }
+        .header .meta span { display: flex; align-items: center; gap: 0.4rem; }
+
+        /* ── Summary Cards ─────────────────────────────────── */
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .card {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+            border-left: 4px solid var(--border);
+            text-align: center;
+        }
+        .card.total   { border-left-color: var(--info); }
+        .card.pass    { border-left-color: var(--pass); }
+        .card.fail    { border-left-color: var(--fail); }
+        .card .number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .card.total .number   { color: var(--info); }
+        .card.pass .number    { color: var(--pass); }
+        .card.fail .number    { color: var(--fail); }
+        .card .label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.3rem;
+        }
+
+        /* ── Progress Bar ──────────────────────────────────── */
+        .progress-bar {
+            background: var(--card);
+            border-radius: 10px;
+            padding: 1.5rem;
+            box-shadow: var(--shadow);
+            margin-bottom: 2rem;
+        }
+        .progress-bar h3 { margin-bottom: 0.8rem; font-size: 1rem; }
+        .bar-container {
+            background: #e2e8f0;
+            border-radius: 8px;
+            height: 30px;
+            overflow: hidden;
+            display: flex;
+        }
+        .bar-fill-pass {
+            background: var(--pass);
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            min-width: 40px;
+        }
+        .bar-fill-fail {
+            background: var(--fail);
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.8rem;
+            font-weight: 600;
+            min-width: 40px;
+        }
+
+        /* ── Section ───────────────────────────────────────── */
+        .section {
+            background: var(--card);
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+            margin-bottom: 2rem;
+            overflow: hidden;
+        }
+        .section-header {
+            padding: 1rem 1.5rem;
+            font-weight: 600;
+            font-size: 1.1rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .section-header .badge {
+            font-size: 0.8rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+        .badge-pass { background: var(--pass-bg); color: #166534; }
+        .badge-fail { background: var(--fail-bg); color: #991b1b; }
+
+        /* ── Table ─────────────────────────────────────────── */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            background: #f1f5f9;
+            padding: 0.7rem 1rem;
+            text-align: left;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+        }
+        td {
+            padding: 0.7rem 1rem;
+            border-top: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+        tr:hover td { background: #f8fafc; }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            font-weight: 600;
+            font-size: 0.85rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 6px;
+        }
+        .status-pass {
+            background: var(--pass-bg);
+            color: #166534;
+        }
+        .status-fail {
+            background: var(--fail-bg);
+            color: #991b1b;
+        }
+
+        .detail {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            max-width: 400px;
+            word-break: break-word;
+        }
+
+        /* ── Footer ────────────────────────────────────────── */
+        .footer {
+            text-align: center;
+            padding: 1.5rem;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+
+        /* ── Responsive ────────────────────────────────────── */
+        @media (max-width: 768px) {
+            body { padding: 1rem; }
+            .header h1 { font-size: 1.3rem; }
+            .header .meta { flex-direction: column; gap: 0.5rem; }
+            td, th { padding: 0.5rem; font-size: 0.8rem; }
+        }
+
+        @media print {
+            body { padding: 0; }
+            .section { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- ═══ Header ════════════════════════════════════════════════════════ -->
+    <div class="header">
+        <h1>📋 Informe de Pruebas — NAS Automatizado</h1>
+        <div class="meta">
+            <span>📅 Fecha: {{ ansible_date_time.date }}</span>
+            <span>🕐 Hora: {{ ansible_date_time.time }}</span>
+            <span>🖥️ Host: {{ ansible_hostname }}</span>
+            <span>🐧 SO: {{ ansible_distribution }} {{ ansible_distribution_version }}</span>
+            <span>🧠 Kernel: {{ ansible_kernel }}</span>
+        </div>
+    </div>
+
+    <!-- ═══ Summary Cards ═════════════════════════════════════════════════ -->
+    <div class="summary">
+        <div class="card total">
+            <div class="number">{{ total_tests }}</div>
+            <div class="label">Tests totales</div>
+        </div>
+        <div class="card pass">
+            <div class="number">{{ total_pass }}</div>
+            <div class="label">Pasados ✅</div>
+        </div>
+        <div class="card fail">
+            <div class="number">{{ total_fail }}</div>
+            <div class="label">Fallidos ❌</div>
+        </div>
+        <div class="card {% if total_fail | int == 0 %}pass{% else %}fail{% endif %}">
+            <div class="number">{{ ((total_pass | int / (total_tests | int)) * 100) | round(1) if total_tests | int > 0 else 0 }}%</div>
+            <div class="label">Tasa de éxito</div>
+        </div>
+    </div>
+
+    <!-- ═══ Progress Bar ══════════════════════════════════════════════════ -->
+    <div class="progress-bar">
+        <h3>Progreso global</h3>
+        <div class="bar-container">
+{% if total_pass | int > 0 %}
+            <div class="bar-fill-pass" style="width: {{ (total_pass | int / (total_tests | int) * 100) | round(1) if total_tests | int > 0 else 0 }}%">
+                {{ total_pass }} PASS
+            </div>
+{% endif %}
+{% if total_fail | int > 0 %}
+            <div class="bar-fill-fail" style="width: {{ (total_fail | int / (total_tests | int) * 100) | round(1) if total_tests | int > 0 else 0 }}%">
+                {{ total_fail }} FAIL
+            </div>
+{% endif %}
+        </div>
+    </div>
+
+    <!-- ═══ Funcionales ═══════════════════════════════════════════════════ -->
+{% if resultados_funcionales | length > 0 %}
+    <div class="section">
+        <div class="section-header">
+            🔧 Pruebas Funcionales ({{ stats_funcionales.total }})
+            <div>
+                <span class="badge badge-pass">✅ {{ stats_funcionales.pass }}</span>
+                <span class="badge badge-fail">❌ {{ stats_funcionales.fail }}</span>
+            </div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:60px">ID</th>
+                    <th style="width:80px">Estado</th>
+                    <th>Prueba</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+{% for test in resultados_funcionales %}
+                <tr>
+                    <td><strong>{{ test.id }}</strong></td>
+                    <td><span class="status status-{{ test.estado | lower }}">{{ '✅' if test.estado == 'PASS' else '❌' }} {{ test.estado }}</span></td>
+                    <td>{{ test.nombre }}</td>
+                    <td class="detail">{{ test.detalle }}</td>
+                </tr>
+{% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}
+
+    <!-- ═══ Rendimiento ═══════════════════════════════════════════════════ -->
+{% if resultados_rendimiento | length > 0 %}
+    <div class="section">
+        <div class="section-header">
+            ⚡ Pruebas de Rendimiento ({{ stats_rendimiento.total }})
+            <div>
+                <span class="badge badge-pass">✅ {{ stats_rendimiento.pass }}</span>
+                <span class="badge badge-fail">❌ {{ stats_rendimiento.fail }}</span>
+            </div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:60px">ID</th>
+                    <th style="width:80px">Estado</th>
+                    <th>Métrica</th>
+                    <th>Resultado</th>
+                </tr>
+            </thead>
+            <tbody>
+{% for test in resultados_rendimiento %}
+                <tr>
+                    <td><strong>{{ test.id }}</strong></td>
+                    <td><span class="status status-{{ test.estado | lower }}">{{ '✅' if test.estado == 'PASS' else '❌' }} {{ test.estado }}</span></td>
+                    <td>{{ test.nombre }}</td>
+                    <td class="detail">{{ test.detalle }}{% if test.extra is defined and test.extra %}<br><small>{{ test.extra | truncate(200) }}</small>{% endif %}</td>
+                </tr>
+{% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}
+
+    <!-- ═══ Seguridad ═════════════════════════════════════════════════════ -->
+{% if resultados_seguridad | length > 0 %}
+    <div class="section">
+        <div class="section-header">
+            🔒 Pruebas de Seguridad ({{ stats_seguridad.total }})
+            <div>
+                <span class="badge badge-pass">✅ {{ stats_seguridad.pass }}</span>
+                <span class="badge badge-fail">❌ {{ stats_seguridad.fail }}</span>
+            </div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:60px">ID</th>
+                    <th style="width:80px">Estado</th>
+                    <th>Prueba</th>
+                    <th>Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+{% for test in resultados_seguridad %}
+                <tr>
+                    <td><strong>{{ test.id }}</strong></td>
+                    <td><span class="status status-{{ test.estado | lower }}">{{ '✅' if test.estado == 'PASS' else '❌' }} {{ test.estado }}</span></td>
+                    <td>{{ test.nombre }}</td>
+                    <td class="detail">{{ test.detalle }}</td>
+                </tr>
+{% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endif %}
+
+    <!-- ═══ Resumen por categoría ═════════════════════════════════════════ -->
+    <div class="section">
+        <div class="section-header">📊 Resumen por categoría</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Categoría</th>
+                    <th>Total</th>
+                    <th>Pass</th>
+                    <th>Fail</th>
+                    <th>Tasa</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>🔧 Funcionales</td>
+                    <td>{{ stats_funcionales.total }}</td>
+                    <td><span class="status status-pass">{{ stats_funcionales.pass }}</span></td>
+                    <td>{% if stats_funcionales.fail | int > 0 %}<span class="status status-fail">{{ stats_funcionales.fail }}</span>{% else %}0{% endif %}</td>
+                    <td>{{ ((stats_funcionales.pass | int / (stats_funcionales.total | int)) * 100) | round(1) if stats_funcionales.total | int > 0 else 0 }}%</td>
+                </tr>
+                <tr>
+                    <td>⚡ Rendimiento</td>
+                    <td>{{ stats_rendimiento.total }}</td>
+                    <td><span class="status status-pass">{{ stats_rendimiento.pass }}</span></td>
+                    <td>{% if stats_rendimiento.fail | int > 0 %}<span class="status status-fail">{{ stats_rendimiento.fail }}</span>{% else %}0{% endif %}</td>
+                    <td>{{ ((stats_rendimiento.pass | int / (stats_rendimiento.total | int)) * 100) | round(1) if stats_rendimiento.total | int > 0 else 0 }}%</td>
+                </tr>
+                <tr>
+                    <td>🔒 Seguridad</td>
+                    <td>{{ stats_seguridad.total }}</td>
+                    <td><span class="status status-pass">{{ stats_seguridad.pass }}</span></td>
+                    <td>{% if stats_seguridad.fail | int > 0 %}<span class="status status-fail">{{ stats_seguridad.fail }}</span>{% else %}0{% endif %}</td>
+                    <td>{{ ((stats_seguridad.pass | int / (stats_seguridad.total | int)) * 100) | round(1) if stats_seguridad.total | int > 0 else 0 }}%</td>
+                </tr>
+                <tr style="font-weight: 700; background: #f1f5f9;">
+                    <td>📋 TOTAL</td>
+                    <td>{{ total_tests }}</td>
+                    <td><span class="status status-pass">{{ total_pass }}</span></td>
+                    <td>{% if total_fail | int > 0 %}<span class="status status-fail">{{ total_fail }}</span>{% else %}0{% endif %}</td>
+                    <td>{{ ((total_pass | int / (total_tests | int)) * 100) | round(1) if total_tests | int > 0 else 0 }}%</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- ═══ Footer ════════════════════════════════════════════════════════ -->
+    <div class="footer">
+        Generado automáticamente por Ansible — {{ ansible_date_time.iso8601 }}<br>
+        NAS Automatizado — TFG
+    </div>
+
+</div>
+</body>
+</html>

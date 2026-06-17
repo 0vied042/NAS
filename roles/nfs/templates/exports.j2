@@ -1,0 +1,8 @@
+# /etc/exports — gestionado por Ansible, no editar manualmente
+# Formato: <path> <host>(<opciones>)
+
+{% for export in nfs_exports %}
+{% for client in export.clients %}
+{{ export.path }}  {{ client.host }}({{ client.options }})
+{% endfor %}
+{% endfor %}

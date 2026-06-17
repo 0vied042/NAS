@@ -1,0 +1,14 @@
+  ╔══════════════════════════════════════════════════════╗
+  ║              NAS Doméstico — {{ nas_hostname | upper }}              ║
+  ╚══════════════════════════════════════════════════════╝
+
+  Hostname : {{ nas_hostname }}.{{ nas_domain }}
+  IP       : {{ nas_ip_address }}
+  SO       : Debian {{ ansible_distribution_release | capitalize }}
+  Kernel   : {{ ansible_kernel }}
+
+  Última configuración Ansible: {{ ansible_date_time.date }}
+
+  ⚠  Este sistema está gestionado por Ansible.
+     Los cambios manuales pueden ser sobreescritos.
+

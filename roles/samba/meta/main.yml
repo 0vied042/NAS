@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: nas-ansible
+  description: Compartición de ficheros vía Samba (SMB/CIFS)
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+dependencies:
+  - role: common
+  - role: storage

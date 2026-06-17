@@ -1,0 +1,7 @@
+---
+storage_btrfs_mount_options: "{{ nas_btrfs_mount_options }}"
+storage_data_disk: "{{ nas_data_disk }}"
+storage_data_mount: "{{ nas_data_mount }}"
+storage_data_label: "{{ nas_data_label }}"
+storage_snapper_configs: "{{ nas_snapper_configs }}"
+storage_scrub_schedule: "{{ nas_scrub_schedule }}"

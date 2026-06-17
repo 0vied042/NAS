@@ -1,0 +1,62 @@
+---
+# Tareas del rol samba — compartición SMB/CIFS
+
+# NOTA: nas_network_interface viene de host_vars/nas-server.yml (interfaz física)
+
+- name: Instalar Samba
+  ansible.builtin.apt:
+    name: "{{ samba_packages }}"
+    state: present
+    update_cache: true
+
+- name: Desplegar smb.conf desde plantilla
+  ansible.builtin.template:
+    src: smb.conf.j2
+    dest: "{{ samba_config }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "testparm -s %s"
+    backup: true
+  notify: Reiniciar smbd
+
+- name: Crear directorios de shares si no existen
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: nas-users
+    mode: "0775"
+  loop: "{{ samba_shares }}"
+
+- name: Configurar contraseñas Samba para los usuarios
+  ansible.builtin.shell: |
+    printf '%s\n%s\n' "{{ vault_users[item.name].samba_password }}" "{{ vault_users[item.name].samba_password }}" | smbpasswd -a -s {{ item.name }}
+  loop: "{{ nas_users }}"
+  when:
+    - vault_users[item.name] is defined
+    - vault_users[item.name].samba_password is defined
+  no_log: true
+  changed_when: true
+
+- name: Abrir puerto Samba en UFW
+  community.general.ufw:
+    rule: allow
+    port: "445"
+    proto: tcp
+    comment: "Samba SMB"
+  notify: Recargar UFW
+
+- name: Abrir puerto NetBIOS en UFW (opcional)
+  community.general.ufw:
+    rule: allow
+    port: "139"
+    proto: tcp
+    comment: "Samba NetBIOS"
+  notify: Recargar UFW
+
+- name: Habilitar y arrancar Samba
+  ansible.builtin.service:
+    name: "{{ samba_service }}"
+    state: started
+    enabled: true

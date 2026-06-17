@@ -1,0 +1,9 @@
+---
+- name: Reiniciar Cockpit
+  ansible.builtin.service:
+    name: cockpit.socket
+    state: restarted
+
+- name: Recargar UFW
+  community.general.ufw:
+    state: reloaded

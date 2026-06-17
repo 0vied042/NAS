@@ -1,0 +1,12 @@
+# /etc/network/interfaces — generado por Ansible
+# NO editar manualmente
+
+auto lo
+iface lo inet loopback
+
+auto {{ nas_network_interface }}
+iface {{ nas_network_interface }} inet static
+    address {{ nas_ip_address }}
+    netmask {{ nas_netmask }}
+    gateway {{ nas_gateway }}
+    dns-nameservers {{ nas_dns_servers | join(' ') }}

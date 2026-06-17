@@ -1,0 +1,18 @@
+---
+# Monitorización — Cockpit (opcional)
+# Aplica: cockpit (solo si nas_cockpit_enabled=true)
+#
+# Uso: ansible-playbook playbooks/monitoring.yml
+#   o: ansible-playbook playbooks/monitoring.yml -e nas_cockpit_enabled=true
+
+- name: Configuración de monitorización
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: cockpit
+      tags: [cockpit]
+      when: nas_cockpit_enabled | default(false)

@@ -1,0 +1,25 @@
+---
+# Valores por defecto del rol common
+# Sobrescribir en group_vars/nas.yml si es necesario
+
+common_packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - rsync
+  - acl
+  - lsof
+  - net-tools
+  - dnsutils
+  - smartmontools
+  - hdparm
+  - tree
+  - unzip
+  - bash-completion
+  - chrony
+
+common_editor: vim
+common_ntp_servers:
+  - "0.es.pool.ntp.org"
+  - "1.es.pool.ntp.org"

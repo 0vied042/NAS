@@ -1,0 +1,14 @@
+# /etc/systemd/system/nas-btrfs-scrub.timer
+# Gestionado por Ansible — no editar manualmente
+
+[Unit]
+Description=Timer de scrubbing Btrfs mensual
+Documentation=man:btrfs-scrub(8)
+
+[Timer]
+OnCalendar={{ storage_scrub_schedule }}
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

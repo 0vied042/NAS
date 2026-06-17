@@ -1,0 +1,230 @@
+---
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║  02 — Pruebas básicas de rendimiento                            ║
+# ║                                                                  ║
+# ║  Mide: latencia, escritura/lectura secuencial, IOPS, recursos   ║
+# ║  Uso: ansible-playbook pruebas/02_rendimiento.yml                ║
+# ║                                                                  ║
+# ║  NOTA: Crea ficheros temporales en /mnt/data/.test_rendimiento/  ║
+# ║        y los elimina al finalizar.                               ║
+# ╚══════════════════════════════════════════════════════════════════╝
+
+- name: "PRUEBAS DE RENDIMIENTO — Métricas básicas"
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  vars:
+    test_dir: "{{ nas_data_mount }}/.test_rendimiento"
+    test_file_size_mb: 256
+    test_iops_count: 1000
+    test_iops_block_size: 4096
+
+  tasks:
+
+    # ── Inicialización ────────────────────────────────────────────────────────
+    - name: Inicializar lista de resultados de rendimiento
+      ansible.builtin.set_fact:
+        resultados_rendimiento: []
+
+    - name: Crear directorio de pruebas de rendimiento
+      ansible.builtin.file:
+        path: "{{ test_dir }}"
+        state: directory
+        mode: "0755"
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R01 — Latencia de red
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "R01 — Medir latencia de red (ping al gateway)"
+      ansible.builtin.shell: ping -c 10 -q {{ nas_gateway }} 2>&1 | tail -1
+      register: _r01
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar R01
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R01',
+            'nombre': 'Latencia de red (ping gateway)',
+            'estado': ('PASS' if _r01.rc == 0 else 'FAIL'),
+            'detalle': _r01.stdout | default('error') | trim,
+            'tipo': 'latencia'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R02 — Escritura secuencial (dd)
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "R02 — Escritura secuencial {{ test_file_size_mb }} MB"
+      ansible.builtin.shell: |
+        dd if=/dev/zero of={{ test_dir }}/test_write.bin \
+           bs=1M count={{ test_file_size_mb }} \
+           conv=fdatasync oflag=direct 2>&1 | tail -1
+      register: _r02
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar R02
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R02',
+            'nombre': 'Escritura secuencial (' + (test_file_size_mb | string) + ' MB)',
+            'estado': ('PASS' if _r02.rc == 0 else 'FAIL'),
+            'detalle': _r02.stdout | default(_r02.stderr | default('error')) | trim,
+            'tipo': 'escritura'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R03 — Lectura secuencial (dd)
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: Limpiar caché del sistema para lectura real
+      ansible.builtin.shell: sync && echo 3 > /proc/sys/vm/drop_caches
+      changed_when: false
+      failed_when: false
+
+    - name: "R03 — Lectura secuencial {{ test_file_size_mb }} MB"
+      ansible.builtin.shell: |
+        dd if={{ test_dir }}/test_write.bin of=/dev/null \
+           bs=1M iflag=direct 2>&1 | tail -1
+      register: _r03
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar R03
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R03',
+            'nombre': 'Lectura secuencial (' + (test_file_size_mb | string) + ' MB)',
+            'estado': ('PASS' if _r03.rc == 0 else 'FAIL'),
+            'detalle': _r03.stdout | default(_r03.stderr | default('error')) | trim,
+            'tipo': 'lectura'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R04 — IOPS aleatorios (ficheros pequeños)
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "R04 — Crear {{ test_iops_count }} ficheros de 4 KB"
+      ansible.builtin.shell: |
+        START=$(date +%s%N)
+        mkdir -p {{ test_dir }}/iops_test
+        for i in $(seq 1 {{ test_iops_count }}); do
+          dd if=/dev/urandom of={{ test_dir }}/iops_test/file_$i \
+             bs={{ test_iops_block_size }} count=1 2>/dev/null
+        done
+        sync
+        END=$(date +%s%N)
+        ELAPSED=$(( (END - START) / 1000000 ))
+        IOPS=$(( {{ test_iops_count }} * 1000 / ELAPSED ))
+        echo "${ELAPSED} ms — ${IOPS} IOPS ({{ test_iops_count }} ficheros de {{ test_iops_block_size }} bytes)"
+      register: _r04
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar R04
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R04',
+            'nombre': 'IOPS aleatorios (' + (test_iops_count | string) + ' ficheros 4KB)',
+            'estado': ('PASS' if _r04.rc == 0 else 'FAIL'),
+            'detalle': _r04.stdout | default('error') | trim,
+            'tipo': 'iops'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R05 — Uso de CPU y memoria
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "R05 — Capturar uso de CPU y memoria"
+      ansible.builtin.shell: |
+        LOAD=$(uptime | awk -F'load average:' '{print $2}' | xargs)
+        MEM=$(free -h | awk '/^Mem:/{printf "Total: %s | Usada: %s | Libre: %s", $2, $3, $4}')
+        echo "Load: ${LOAD} — ${MEM}"
+      register: _r05
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar R05
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R05',
+            'nombre': 'Uso de CPU y memoria',
+            'estado': 'PASS',
+            'detalle': _r05.stdout | default('no disponible') | trim,
+            'tipo': 'recursos'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R06 — Espacio en disco
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "R06 — Capturar espacio en disco Btrfs"
+      ansible.builtin.shell: |
+        DF=$(df -h {{ nas_data_mount }} | awk 'NR==2{printf "Total: %s | Usado: %s (%s) | Libre: %s", $2, $3, $5, $4}')
+        echo "${DF}"
+      register: _r06
+      changed_when: false
+      failed_when: false
+
+    - name: "R06 — Información detallada Btrfs"
+      ansible.builtin.command: btrfs filesystem usage -h {{ nas_data_mount }}
+      register: _r06_btrfs
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar R06
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R06',
+            'nombre': 'Espacio en disco',
+            'estado': 'PASS',
+            'detalle': _r06.stdout | default('no disponible') | trim,
+            'tipo': 'disco',
+            'extra': _r06_btrfs.stdout | default('') | trim
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # R07 — Limpieza de ficheros de prueba
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "R07 — Limpiar ficheros de prueba de rendimiento"
+      ansible.builtin.file:
+        path: "{{ test_dir }}"
+        state: absent
+      register: _r07
+      failed_when: false
+
+    - name: Registrar R07
+      ansible.builtin.set_fact:
+        resultados_rendimiento: >-
+          {{ resultados_rendimiento + [{
+            'id': 'R07',
+            'nombre': 'Limpieza de ficheros de prueba',
+            'estado': ('PASS' if _r07 is not failed else 'FAIL'),
+            'detalle': 'Directorio ' + test_dir + ' eliminado',
+            'tipo': 'limpieza'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    #  RESUMEN
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "═══════════ RESUMEN PRUEBAS DE RENDIMIENTO ═══════════"
+      ansible.builtin.debug:
+        msg: "{{ item.id }} │ {{ '✅' if item.estado == 'PASS' else '❌' }} {{ item.estado }} │ {{ item.nombre }} │ {{ item.detalle }}"
+      loop: "{{ resultados_rendimiento }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    - name: "Estadísticas finales — Rendimiento"
+      vars:
+        _pass: "{{ resultados_rendimiento | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+        _fail: "{{ resultados_rendimiento | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+      ansible.builtin.debug:
+        msg: >-
+          ══ RENDIMIENTO: {{ resultados_rendimiento | length }} tests |
+          ✅ PASS: {{ _pass }} |
+          ❌ FAIL: {{ _fail }} ══

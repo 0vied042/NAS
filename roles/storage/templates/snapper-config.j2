@@ -1,0 +1,25 @@
+# Configuración de Snapper para {{ item.name }}
+# Gestionado por Ansible — no editar manualmente
+
+SUBVOLUME="{{ item.mountpoint }}"
+FSTYPE="btrfs"
+
+# Snapshots de timeline automático
+TIMELINE_CREATE="{{ item.timeline_create | default('yes') }}"
+TIMELINE_CLEANUP="{{ item.timeline_cleanup | default('yes') }}"
+
+# Retención de snapshots
+NUMBER_MIN_AGE="1800"
+NUMBER_LIMIT="50"
+NUMBER_LIMIT_IMPORTANT="10"
+
+TIMELINE_MIN_AGE="1800"
+TIMELINE_LIMIT_HOURLY="{{ item.hourly_limit | default(10) }}"
+TIMELINE_LIMIT_DAILY="{{ item.daily_limit | default(7) }}"
+TIMELINE_LIMIT_WEEKLY="{{ item.weekly_limit | default(4) }}"
+TIMELINE_LIMIT_MONTHLY="{{ item.monthly_limit | default(6) }}"
+TIMELINE_LIMIT_YEARLY="{{ item.yearly_limit | default(1) }}"
+
+# Comparación de ficheros
+EMPTY_PRE_POST_CLEANUP="yes"
+EMPTY_PRE_POST_MIN_AGE="1800"

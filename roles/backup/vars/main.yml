@@ -1,0 +1,4 @@
+---
+backup_packages:
+  - rsync
+backup_service_name: nas-backup

@@ -1,0 +1,41 @@
+---
+# Playbook maestro — configura el NAS completo
+# Aplica todos los roles en el orden correcto.
+#
+# Uso: ansible-playbook playbooks/site.yml
+# Dry-run: ansible-playbook playbooks/site.yml --check --diff
+
+- name: Configuración completa del NAS
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: common
+      tags: [common, base]
+
+    - role: security
+      tags: [security, hardening]
+
+    - role: users
+      tags: [users]
+
+    - role: storage
+      tags: [storage, btrfs]
+
+    - role: samba
+      tags: [samba, smb, shares]
+
+    - role: nfs
+      tags: [nfs, shares]
+
+
+
+    - role: backup
+      tags: [backup]
+
+    - role: cockpit
+      tags: [cockpit, monitoring]
+      when: nas_cockpit_enabled | default(false)

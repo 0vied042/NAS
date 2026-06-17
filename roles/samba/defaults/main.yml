@@ -1,0 +1,4 @@
+---
+samba_workgroup: "{{ nas_samba_workgroup | default('WORKGROUP') }}"
+samba_server_string: "{{ nas_samba_server_string | default('NAS') }}"
+samba_shares: "{{ nas_shares }}"

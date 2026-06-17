@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: nas-ansible
+  description: Hardening SSH, fail2ban y UFW
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+dependencies:
+  - role: common

@@ -1,0 +1,26 @@
+# /etc/systemd/system/nas-backup.service
+# Gestionado por Ansible — no editar manualmente
+
+[Unit]
+Description=Backup NAS diferencial con rsync
+Documentation=https://github.com/tu-usuario/nas-ansible
+After=network.target local-fs.target
+Requires=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart={{ backup_script_path }}
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nas-backup
+
+# Seguridad
+User=root
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths={{ backup_source }} {{ backup_dest }} {{ backup_log }}
+
+# Prioridad baja de I/O para no afectar al NAS
+IOSchedulingClass=idle
+CPUSchedulingPolicy=idle
+Nice=19

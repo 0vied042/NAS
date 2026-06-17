@@ -1,0 +1,51 @@
+# /etc/ssh/sshd_config — gestionado por Ansible, no editar manualmente
+
+# ── Puertos y protocolo ────────────────────────────────────────────────────────
+Port {{ security_ssh_port }}
+Protocol 2
+AddressFamily any
+ListenAddress 0.0.0.0
+ListenAddress ::
+
+# ── Autenticación ─────────────────────────────────────────────────────────────
+PermitRootLogin {{ security_ssh_permit_root }}
+PubkeyAuthentication yes
+PasswordAuthentication {{ security_ssh_password_auth }}
+ChallengeResponseAuthentication no
+KbdInteractiveAuthentication no
+UsePAM yes
+AuthenticationMethods publickey
+
+# Límites
+MaxAuthTries {{ security_ssh_max_auth_tries }}
+MaxSessions 5
+LoginGraceTime 30
+
+# ── Usuarios permitidos (generado dinámicamente) ───────────────────────────────
+# ansible-admin siempre incluido; resto de usuarios con shell válida
+AllowUsers ansible-admin{% for u in nas_users if u.shell is defined and u.shell != '/sbin/nologin' and u.shell != '/usr/sbin/nologin' %} {{ u.name }}{% endfor %}
+
+# ── Claves y algoritmos ────────────────────────────────────────────────────────
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group14-sha256
+Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-256-etm@openssh.com,hmac-sha2-512-etm@openssh.com
+
+# ── Conexión ──────────────────────────────────────────────────────────────────
+ClientAliveInterval {{ security_ssh_client_alive_interval }}
+ClientAliveCountMax {{ security_ssh_client_alive_count_max }}
+TCPKeepAlive no
+Compression no
+
+# ── Funcionalidades ────────────────────────────────────────────────────────────
+X11Forwarding no
+AllowAgentForwarding no
+AllowTcpForwarding no
+PermitTunnel no
+PrintMotd yes
+PrintLastLog yes
+Banner none
+
+# ── SFTP ──────────────────────────────────────────────────────────────────────
+Subsystem sftp /usr/lib/openssh/sftp-server

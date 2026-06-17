@@ -1,0 +1,83 @@
+---
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║  Generación de informe HTML con resultados de pruebas            ║
+# ║                                                                  ║
+# ║  Se ejecuta automáticamente al final de run_all.yml              ║
+# ║  Genera: pruebas/resultados/informe_YYYYMMDD_HHMMSS.html        ║
+# ╚══════════════════════════════════════════════════════════════════╝
+
+- name: "INFORME — Generación de resultados"
+  hosts: nas
+  become: false
+  gather_facts: true
+
+  tasks:
+
+    # ── Preparar datos ────────────────────────────────────────────────────────
+    - name: Establecer valores por defecto si faltan resultados
+      ansible.builtin.set_fact:
+        resultados_funcionales: "{{ resultados_funcionales | default([]) }}"
+        resultados_rendimiento: "{{ resultados_rendimiento | default([]) }}"
+        resultados_seguridad: "{{ resultados_seguridad | default([]) }}"
+
+    - name: Calcular estadísticas
+      ansible.builtin.set_fact:
+        stats_funcionales:
+          total: "{{ resultados_funcionales | length }}"
+          pass: "{{ resultados_funcionales | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+          fail: "{{ resultados_funcionales | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+        stats_rendimiento:
+          total: "{{ resultados_rendimiento | length }}"
+          pass: "{{ resultados_rendimiento | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+          fail: "{{ resultados_rendimiento | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+        stats_seguridad:
+          total: "{{ resultados_seguridad | length }}"
+          pass: "{{ resultados_seguridad | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+          fail: "{{ resultados_seguridad | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+
+    - name: Calcular totales globales
+      ansible.builtin.set_fact:
+        total_tests: "{{ (resultados_funcionales + resultados_rendimiento + resultados_seguridad) | length }}"
+        total_pass: "{{ (resultados_funcionales + resultados_rendimiento + resultados_seguridad) | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+        total_fail: "{{ (resultados_funcionales + resultados_rendimiento + resultados_seguridad) | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+        timestamp: "{{ ansible_date_time.date }}_{{ ansible_date_time.time | replace(':', '') }}"
+
+    # ── Generar informe ───────────────────────────────────────────────────────
+    - name: Crear directorio de resultados (local)
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/resultados"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+
+    - name: Generar informe HTML
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/templates/informe.html.j2"
+        dest: "{{ playbook_dir }}/resultados/informe_{{ timestamp }}.html"
+        mode: "0644"
+      delegate_to: localhost
+
+    - name: Generar enlace simbólico al último informe
+      ansible.builtin.file:
+        src: "{{ playbook_dir }}/resultados/informe_{{ timestamp }}.html"
+        dest: "{{ playbook_dir }}/resultados/ultimo_informe.html"
+        state: link
+        force: true
+      delegate_to: localhost
+
+    # ── Resumen final ─────────────────────────────────────────────────────────
+    - name: "╔══════════════════════════════════════════════════════╗"
+      ansible.builtin.debug:
+        msg: "║              RESUMEN GLOBAL DE PRUEBAS              ║"
+
+    - name: "Resultados globales"
+      ansible.builtin.debug:
+        msg: >-
+          Total: {{ total_tests }} tests |
+          ✅ PASS: {{ total_pass }} |
+          ❌ FAIL: {{ total_fail }} |
+          Tasa de éxito: {{ ((total_pass | int / (total_tests | int)) * 100) | round(1) if total_tests | int > 0 else 0 }}%
+
+    - name: "Informe generado"
+      ansible.builtin.debug:
+        msg: "📄 Informe HTML: pruebas/resultados/informe_{{ timestamp }}.html"

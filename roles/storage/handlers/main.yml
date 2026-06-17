@@ -1,0 +1,9 @@
+---
+- name: Reiniciar snapper
+  ansible.builtin.service:
+    name: snapperd
+    state: restarted
+
+- name: Recargar systemd
+  ansible.builtin.systemd:
+    daemon_reload: true

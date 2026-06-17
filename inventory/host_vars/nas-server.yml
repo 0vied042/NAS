@@ -1,0 +1,18 @@
+---
+# Variables específicas del hardware físico del NAS
+# Cambiar si se reinstala en hardware diferente
+
+# Interfaz de red principal
+# Verificar con: ip a | grep '^[0-9]'
+nas_network_interface: "enp3s0"
+
+# Configuración IP estática
+nas_ip_address: "192.168.1.50"
+nas_gateway: "192.168.1.1"
+nas_dns_servers:
+  - "1.1.1.1"
+  - "8.8.8.8"
+
+# Disco de datos — verificar con: lsblk -o NAME,SIZE,TYPE,MODEL
+# ATENCIÓN: este disco se formateará durante la primera ejecución del rol storage
+nas_data_disk: "/dev/nvme0n1p4"

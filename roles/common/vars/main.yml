@@ -1,0 +1,10 @@
+---
+# Variables internas del rol common (no sobrescribir)
+
+common_sysctl_params:
+
+  - { key: "net.ipv4.conf.all.rp_filter", value: "1" }
+  - { key: "net.ipv4.tcp_syncookies", value: "1" }
+  - { key: "kernel.dmesg_restrict", value: "1" }
+  - { key: "fs.protected_hardlinks", value: "1" }
+  - { key: "fs.protected_symlinks", value: "1" }

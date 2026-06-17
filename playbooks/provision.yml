@@ -1,0 +1,21 @@
+---
+# Provisionamiento del sistema base
+# Aplica: common + security + users
+# Útil para provisionar el SO sin tocar almacenamiento ni servicios.
+#
+# Uso: ansible-playbook playbooks/provision.yml
+
+- name: Provisionamiento base del NAS
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: common
+      tags: [common]
+    - role: security
+      tags: [security]
+    - role: users
+      tags: [users]

@@ -1,0 +1,15 @@
+---
+# Gestión de usuarios
+# Aplica: users
+# Uso: ansible-playbook playbooks/users.yml
+
+- name: Gestión de usuarios del NAS
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: users
+      tags: [users]

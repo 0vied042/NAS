@@ -1,0 +1,6 @@
+---
+security_packages:
+  - fail2ban
+  - ufw
+  - openssh-server
+  - libpam-pwquality

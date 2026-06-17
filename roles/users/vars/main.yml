@@ -1,0 +1,4 @@
+---
+# Directorios que deben ser accesibles para los grupos
+users_data_dirs:
+  - "{{ nas_data_mount }}"

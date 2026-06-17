@@ -1,0 +1,7 @@
+---
+backup_source: "{{ nas_backup_source }}"
+backup_dest: "{{ nas_backup_dest }}"
+backup_schedule: "{{ nas_backup_schedule }}"
+backup_log: "{{ nas_backup_log | default('/var/log/nas-backup.log') }}"
+backup_rsync_opts: "{{ nas_backup_rsync_opts | default('-aAXv --delete --exclude=/.snapshots') }}"
+backup_script_path: /usr/local/bin/nas-backup.sh

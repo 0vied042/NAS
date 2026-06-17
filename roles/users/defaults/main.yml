@@ -1,0 +1,3 @@
+---
+users_groups: "{{ nas_groups }}"
+users_list: "{{ nas_users }}"

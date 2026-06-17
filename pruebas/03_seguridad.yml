@@ -1,0 +1,369 @@
+---
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║  03 — Pruebas de seguridad (usuarios y permisos)                ║
+# ║                                                                  ║
+# ║  Verifica: usuarios, grupos, SSH hardening, fail2ban, UFW,      ║
+# ║            permisos de ficheros, sudoers, sysctl                 ║
+# ║  Uso: ansible-playbook pruebas/03_seguridad.yml                  ║
+# ╚══════════════════════════════════════════════════════════════════╝
+
+- name: "PRUEBAS DE SEGURIDAD — Usuarios y permisos"
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  tasks:
+
+    # ── Inicialización ────────────────────────────────────────────────────────
+    - name: Inicializar lista de resultados de seguridad
+      ansible.builtin.set_fact:
+        resultados_seguridad: []
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S01 — Usuarios del sistema existen
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S01 — Verificar que los usuarios NAS existen"
+      ansible.builtin.command: id {{ item.name }}
+      register: _s01
+      loop: "{{ nas_users }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S01
+      vars:
+        _todos_ok: "{{ _s01.results | rejectattr('rc', 'equalto', 0) | list | length == 0 }}"
+        _nombres: "{{ nas_users | map(attribute='name') | join(', ') }}"
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S01',
+            'nombre': 'Usuarios del sistema existen',
+            'estado': ('PASS' if _todos_ok else 'FAIL'),
+            'detalle': 'Usuarios verificados: ' + _nombres
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S02 — Grupos del sistema existen
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S02 — Verificar grupos del sistema"
+      ansible.builtin.command: getent group {{ item.name }}
+      register: _s02
+      loop: "{{ nas_groups }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S02
+      vars:
+        _todos_ok: "{{ _s02.results | rejectattr('rc', 'equalto', 0) | list | length == 0 }}"
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S02',
+            'nombre': 'Grupos del sistema (nas-admins, nas-users)',
+            'estado': ('PASS' if _todos_ok else 'FAIL'),
+            'detalle': (_s02.results | selectattr('rc', 'equalto', 0) | list | length | string) + '/' + (nas_groups | length | string) + ' grupos encontrados'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S03 — GIDs correctos
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S03 — Verificar GIDs de grupos"
+      ansible.builtin.shell: getent group {{ item.name }} | cut -d':' -f3
+      register: _s03
+      loop: "{{ nas_groups }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S03
+      vars:
+        _gids_ok: >-
+          {{ _s03.results | map(attribute='stdout') | map('trim') | list
+             == nas_groups | map(attribute='gid') | map('string') | list }}
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S03',
+            'nombre': 'GIDs correctos de grupos',
+            'estado': ('PASS' if _gids_ok else 'FAIL'),
+            'detalle': 'GIDs: ' + (_s03.results | map(attribute='stdout') | join(', '))
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S04 — Pertenencia a grupos
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S04 — Verificar pertenencia a grupos"
+      ansible.builtin.command: groups {{ item.name }}
+      register: _s04
+      loop: "{{ nas_users }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S04
+      vars:
+        _ok: "{{ 'nas-admins' in (_s04.results[0].stdout | default('')) and 'nas-users' in (_s04.results[0].stdout | default('')) }}"
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S04',
+            'nombre': 'Pertenencia a grupos correcta',
+            'estado': ('PASS' if _ok else 'FAIL'),
+            'detalle': _s04.results[0].stdout | default('error') | trim
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S05 — Permisos de directorios de shares
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S05 — Verificar permisos de directorios de shares"
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      register: _s05
+      loop: "{{ nas_shares }}"
+      failed_when: false
+
+    - name: Registrar S05
+      vars:
+        _todos_ok: "{{ _s05.results | selectattr('stat.exists', 'equalto', true) | selectattr('stat.gr_name', 'equalto', 'nas-users') | list | length == nas_shares | length }}"
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S05',
+            'nombre': 'Permisos de directorios de shares',
+            'estado': ('PASS' if _todos_ok else 'FAIL'),
+            'detalle': 'Grupo nas-users en ' + (_s05.results | selectattr('stat.gr_name', 'defined') | selectattr('stat.gr_name', 'equalto', 'nas-users') | list | length | string) + '/' + (nas_shares | length | string) + ' directorios'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S06 — SSH: PermitRootLogin no
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S06 — Verificar PermitRootLogin no"
+      ansible.builtin.shell: grep -i "^PermitRootLogin" /etc/ssh/sshd_config
+      register: _s06
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S06
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S06',
+            'nombre': 'SSH — PermitRootLogin no',
+            'estado': ('PASS' if 'no' in (_s06.stdout | default('') | lower) else 'FAIL'),
+            'detalle': _s06.stdout | default('no encontrado') | trim
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S07 — SSH: PasswordAuthentication no
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S07 — Verificar PasswordAuthentication no"
+      ansible.builtin.shell: grep -i "^PasswordAuthentication" /etc/ssh/sshd_config
+      register: _s07
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S07
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S07',
+            'nombre': 'SSH — PasswordAuthentication no',
+            'estado': ('PASS' if 'no' in (_s07.stdout | default('') | lower) else 'FAIL'),
+            'detalle': _s07.stdout | default('no encontrado') | trim
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S08 — SSH: PubkeyAuthentication yes
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S08 — Verificar PubkeyAuthentication yes"
+      ansible.builtin.shell: grep -i "^PubkeyAuthentication" /etc/ssh/sshd_config
+      register: _s08
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S08
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S08',
+            'nombre': 'SSH — PubkeyAuthentication yes',
+            'estado': ('PASS' if 'yes' in (_s08.stdout | default('') | lower) else 'FAIL'),
+            'detalle': _s08.stdout | default('no encontrado') | trim
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S09 — fail2ban activo con jail sshd
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: Obtener estado de servicios
+      ansible.builtin.service_facts:
+
+    - name: "S09 — Verificar jail sshd de fail2ban"
+      ansible.builtin.shell: fail2ban-client status sshd 2>&1
+      register: _s09_jail
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S09
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S09',
+            'nombre': 'fail2ban activo (jail sshd)',
+            'estado': ('PASS' if ansible_facts.services['fail2ban.service'] is defined and ansible_facts.services['fail2ban.service'].state == 'running' and _s09_jail.rc == 0 else 'FAIL'),
+            'detalle': ('fail2ban running, jail sshd activa' if _s09_jail.rc == 0 else 'fail2ban: ' + (ansible_facts.services['fail2ban.service'].state | default('no encontrado')))
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S10 — UFW activo con política deny incoming
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S10 — Verificar estado de UFW"
+      ansible.builtin.shell: ufw status verbose 2>&1
+      register: _s10
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S10
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S10',
+            'nombre': 'UFW activo (deny incoming)',
+            'estado': ('PASS' if 'active' in (_s10.stdout | default('') | lower) and 'deny' in (_s10.stdout | default('') | lower) else 'FAIL'),
+            'detalle': (_s10.stdout_lines | default(['no disponible']))[0]
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S11 — Puertos UFW abiertos
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S11 — Verificar puertos abiertos en UFW"
+      ansible.builtin.shell: ufw status | grep -E "ALLOW" 2>&1
+      register: _s11
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S11
+      vars:
+        _ufw_out: "{{ _s11.stdout | default('') }}"
+        _ssh_ok: "{{ '22' in _ufw_out }}"
+        _smb_ok: "{{ '445' in _ufw_out }}"
+        _nfs_ok: "{{ '2049' in _ufw_out }}"
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S11',
+            'nombre': 'Puertos UFW (SSH, Samba, NFS)',
+            'estado': ('PASS' if _ssh_ok and _smb_ok and _nfs_ok else 'FAIL'),
+            'detalle': 'SSH(22):' + ('✓' if _ssh_ok else '✗') + ' SMB(445):' + ('✓' if _smb_ok else '✗') + ' NFS(2049):' + ('✓' if _nfs_ok else '✗')
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S12 — Permisos de claves SSH
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S12 — Verificar permisos de .ssh de usuarios"
+      ansible.builtin.stat:
+        path: "/home/{{ item.name }}/.ssh"
+      register: _s12_ssh
+      loop: "{{ nas_users }}"
+      failed_when: false
+
+    - name: "S12 — Verificar permisos de authorized_keys"
+      ansible.builtin.stat:
+        path: "/home/{{ item.name }}/.ssh/authorized_keys"
+      register: _s12_keys
+      loop: "{{ nas_users }}"
+      failed_when: false
+
+    - name: Registrar S12
+      vars:
+        _ssh_ok: "{{ _s12_ssh.results | selectattr('stat.mode', 'defined') | selectattr('stat.mode', 'equalto', '0700') | list | length == nas_users | length }}"
+        _keys_ok: "{{ _s12_keys.results | selectattr('stat.mode', 'defined') | selectattr('stat.mode', 'equalto', '0600') | list | length == nas_users | length }}"
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S12',
+            'nombre': 'Permisos SSH (.ssh=0700, keys=0600)',
+            'estado': ('PASS' if _ssh_ok and _keys_ok else 'FAIL'),
+            'detalle': '.ssh(0700):' + ('✓' if _ssh_ok else '✗') + ' authorized_keys(0600):' + ('✓' if _keys_ok else '✗')
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S13 — Sudoers de ansible-admin
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S13 — Verificar sudoers de ansible-admin"
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/ansible-admin
+      register: _s13
+
+    - name: "S13 — Validar fichero sudoers"
+      ansible.builtin.command: visudo -cf /etc/sudoers.d/ansible-admin
+      register: _s13_valid
+      changed_when: false
+      failed_when: false
+      when: _s13.stat.exists
+
+    - name: Registrar S13
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S13',
+            'nombre': 'Sudoers ansible-admin',
+            'estado': ('PASS' if _s13.stat.exists and (_s13_valid.rc | default(1) == 0) else 'FAIL'),
+            'detalle': ('Fichero existe y es válido' if _s13.stat.exists and (_s13_valid.rc | default(1) == 0) else 'Fichero no existe o inválido')
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # S14 — Parámetros sysctl de hardening
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "S14 — Verificar parámetros sysctl de seguridad"
+      ansible.builtin.shell: |
+        ERRORS=0
+        for param in "net.ipv4.conf.all.rp_filter=1" \
+                     "net.ipv4.tcp_syncookies=1" \
+                     "kernel.dmesg_restrict=1" \
+                     "fs.protected_hardlinks=1" \
+                     "fs.protected_symlinks=1"; do
+          KEY=$(echo $param | cut -d= -f1)
+          EXPECTED=$(echo $param | cut -d= -f2)
+          ACTUAL=$(sysctl -n $KEY 2>/dev/null)
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            ERRORS=$((ERRORS + 1))
+            echo "FAIL: $KEY=$ACTUAL (esperado $EXPECTED)"
+          fi
+        done
+        if [ $ERRORS -eq 0 ]; then
+          echo "Todos los parámetros sysctl correctos (5/5)"
+        fi
+        exit $ERRORS
+      register: _s14
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar S14
+      ansible.builtin.set_fact:
+        resultados_seguridad: >-
+          {{ resultados_seguridad + [{
+            'id': 'S14',
+            'nombre': 'Parámetros sysctl de hardening',
+            'estado': ('PASS' if _s14.rc == 0 else 'FAIL'),
+            'detalle': _s14.stdout | default('error') | trim
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    #  RESUMEN
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "═══════════ RESUMEN PRUEBAS DE SEGURIDAD ═══════════"
+      ansible.builtin.debug:
+        msg: "{{ item.id }} │ {{ '✅' if item.estado == 'PASS' else '❌' }} {{ item.estado }} │ {{ item.nombre }}"
+      loop: "{{ resultados_seguridad }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    - name: "Estadísticas finales — Seguridad"
+      vars:
+        _pass: "{{ resultados_seguridad | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+        _fail: "{{ resultados_seguridad | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+      ansible.builtin.debug:
+        msg: >-
+          ══ SEGURIDAD: {{ resultados_seguridad | length }} tests |
+          ✅ PASS: {{ _pass }} |
+          ❌ FAIL: {{ _fail }} ══

@@ -1,0 +1,15 @@
+---
+# Hardening del sistema
+# Aplica: security
+# Uso: ansible-playbook playbooks/security.yml
+
+- name: Hardening de seguridad del NAS
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  roles:
+    - role: security
+      tags: [security]

@@ -1,0 +1,10 @@
+---
+security_ssh_port: "{{ nas_ssh_port | default(22) }}"
+security_ssh_permit_root: "{{ nas_ssh_permit_root_login | default('no') }}"
+security_ssh_password_auth: "{{ nas_ssh_password_auth | default('no') }}"
+security_ssh_max_auth_tries: "{{ nas_ssh_max_auth_tries | default(3) }}"
+security_ssh_client_alive_interval: "{{ nas_ssh_client_alive_interval | default(300) }}"
+security_ssh_client_alive_count_max: "{{ nas_ssh_client_alive_count_max | default(2) }}"
+security_fail2ban_maxretry: "{{ nas_fail2ban_maxretry | default(5) }}"
+security_fail2ban_bantime: "{{ nas_fail2ban_bantime | default(3600) }}"
+security_fail2ban_findtime: "{{ nas_fail2ban_findtime | default(600) }}"

@@ -1,0 +1,7 @@
+---
+cockpit_enabled: "{{ nas_cockpit_enabled | default(false) }}"
+cockpit_port: "{{ nas_cockpit_port | default(9090) }}"
+cockpit_packages:
+  - cockpit
+  - cockpit-storaged
+  - cockpit-packagekit

@@ -1,0 +1,119 @@
+---
+# Bootstrap inicial del NAS — ejecutar UNA SOLA VEZ justo tras instalar Debian
+# Conecta como root con contraseña, no usa roles.
+#
+# Uso: ansible-playbook playbooks/bootstrap.yml
+#
+# IMPORTANTE: Cambiar ansible_host en inventory/hosts.yml a la IP DHCP
+#             asignada durante la instalación antes de ejecutar este playbook.
+#             Tras ejecutarlo, actualizar ansible_host a la IP estática (192.168.1.50).
+
+- name: Bootstrap inicial del NAS
+  hosts: nas
+  become: false
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  vars:
+    ansible_user: root
+    ansible_password: "{{ vault_root_password }}"
+    ansible_ssh_common_args: "-o PasswordAuthentication=yes -o StrictHostKeyChecking=no"
+
+  tasks:
+
+    # ── 0. CONFIGURACIÓN DE RED Y DNS ────────────────────────────────────────
+    - name: Configurar DNS en /etc/resolv.conf (Inmediato)
+      ansible.builtin.copy:
+        dest: /etc/resolv.conf
+        content: |
+          # Generado por el bootstrap de Ansible
+          {% for server in nas_dns_servers %}
+          nameserver {{ server }}
+          {% endfor %}
+        owner: root
+        group: root
+        mode: "0644"
+
+    # ── 1. PRERREQUISITOS DEL SISTEMA ────────────────────────────────────────
+    - name: Actualizar caché de apt
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Instalar paquetes necesarios para Ansible
+      ansible.builtin.apt:
+        name:
+          - sudo
+          - openssh-server
+          - python3
+          - python3-apt
+          - acl
+        state: present
+
+    # ── 2. USUARIO ansible-admin ─────────────────────────────────────────────
+    - name: Crear grupo ansible-admin
+      ansible.builtin.group:
+        name: ansible-admin
+        state: present
+
+    - name: Crear usuario ansible-admin
+      ansible.builtin.user:
+        name: ansible-admin
+        group: ansible-admin
+        shell: /bin/bash
+        create_home: true
+        state: present
+        comment: "Usuario de Ansible — no usar manualmente"
+
+    - name: Crear directorio .ssh para ansible-admin
+      ansible.builtin.file:
+        path: /home/ansible-admin/.ssh
+        state: directory
+        owner: ansible-admin
+        group: ansible-admin
+        mode: "0700"
+
+    - name: Añadir clave SSH pública a ansible-admin
+      ansible.builtin.copy:
+        dest: /home/ansible-admin/.ssh/authorized_keys
+        content: "{{ vault_ansible_admin_pubkey }}\n"
+        owner: ansible-admin
+        group: ansible-admin
+        mode: "0600"
+
+    - name: Configurar sudo sin contraseña para ansible-admin
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/ansible-admin
+        content: "ansible-admin ALL=(ALL) NOPASSWD: ALL\n"
+        mode: "0440"
+        validate: "visudo -cf %s"
+
+    # ── 3. IP ESTÁTICA ───────────────────────────────────────────────────────
+    - name: Desplegar configuración de red estática
+      ansible.builtin.template:
+        src: ../templates/interfaces.j2
+        dest: /etc/network/interfaces
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Reiniciar networking
+
+    # ── 4. VERIFICACIÓN FINAL ────────────────────────────────────────────────
+    - name: Verificar que ansible-admin puede usar sudo sin contraseña
+      ansible.builtin.command: sudo -n id
+      become: false
+      become_user: ansible-admin
+      changed_when: false
+      register: sudo_check
+
+    - name: Mostrar resultado de verificación
+      ansible.builtin.debug:
+        msg: "Bootstrap completado. ansible-admin puede usar sudo: {{ sudo_check.stdout }}"
+
+  handlers:
+    - name: Reiniciar networking
+      ansible.builtin.service:
+        name: networking
+        state: restarted

@@ -1,0 +1,381 @@
+---
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║  01 — Pruebas funcionales de acceso y almacenamiento            ║
+# ║                                                                  ║
+# ║  Verifica: SSH, sudo, Btrfs, Samba, NFS, timers, servicios      ║
+# ║  Uso: ansible-playbook pruebas/01_funcionales.yml                ║
+# ╚══════════════════════════════════════════════════════════════════╝
+
+- name: "PRUEBAS FUNCIONALES — Acceso y almacenamiento"
+  hosts: nas
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../vault/secrets.yml
+
+  tasks:
+
+    # ── Inicialización ────────────────────────────────────────────────────────
+    - name: Inicializar lista de resultados funcionales
+      ansible.builtin.set_fact:
+        resultados_funcionales: []
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F01 — Conectividad SSH
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F01 — Verificar conectividad SSH"
+      ansible.builtin.command: whoami
+      register: _f01
+      changed_when: false
+      failed_when: false
+      become: false
+
+    - name: Registrar F01
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F01',
+            'nombre': 'Conectividad SSH',
+            'estado': ('PASS' if _f01.rc == 0 else 'FAIL'),
+            'detalle': 'Conectado como ' + (_f01.stdout | default('error') | trim)
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F02 — Sudo sin contraseña
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F02 — Verificar sudo sin contraseña"
+      ansible.builtin.command: sudo -n id
+      register: _f02
+      changed_when: false
+      failed_when: false
+      become: false
+
+    - name: Registrar F02
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F02',
+            'nombre': 'Sudo sin contraseña',
+            'estado': ('PASS' if _f02.rc == 0 else 'FAIL'),
+            'detalle': (_f02.stdout | default(_f02.stderr | default('error')) | trim)
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F03 — Hostname correcto
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F03 — Verificar hostname"
+      ansible.builtin.command: hostname
+      register: _f03
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F03
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F03',
+            'nombre': 'Hostname correcto ({{ nas_hostname }})',
+            'estado': ('PASS' if _f03.stdout | trim == nas_hostname else 'FAIL'),
+            'detalle': 'Hostname actual: ' + (_f03.stdout | default('desconocido') | trim)
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F04 — Montaje /mnt/data
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F04 — Verificar punto de montaje"
+      ansible.builtin.command: mountpoint -q {{ nas_data_mount }}
+      register: _f04
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F04
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F04',
+            'nombre': 'Montaje {{ nas_data_mount }}',
+            'estado': ('PASS' if _f04.rc == 0 else 'FAIL'),
+            'detalle': nas_data_mount + (' montado' if _f04.rc == 0 else ' NO montado')
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F05 — Filesystem Btrfs
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F05 — Verificar filesystem Btrfs"
+      ansible.builtin.command: findmnt -n -o FSTYPE {{ nas_data_mount }}
+      register: _f05
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F05
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F05',
+            'nombre': 'Filesystem Btrfs',
+            'estado': ('PASS' if 'btrfs' in (_f05.stdout | default('')) else 'FAIL'),
+            'detalle': 'Tipo: ' + (_f05.stdout | default('no detectado') | trim)
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F06 — Subvolúmenes Btrfs
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F06 — Verificar subvolúmenes Btrfs"
+      ansible.builtin.command: btrfs subvolume list {{ nas_data_mount }}
+      register: _f06
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F06
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F06',
+            'nombre': 'Subvolúmenes Btrfs (@data)',
+            'estado': ('PASS' if '@data' in (_f06.stdout | default('')) else 'FAIL'),
+            'detalle': (_f06.stdout_lines | default([]) | length | string) + ' subvolumen(es) encontrado(s)'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F07 — Opciones de montaje Btrfs
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F07 — Verificar opciones de montaje"
+      ansible.builtin.command: findmnt -n -o OPTIONS {{ nas_data_mount }}
+      register: _f07
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F07
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F07',
+            'nombre': 'Opciones de montaje Btrfs',
+            'estado': ('PASS' if 'noatime' in (_f07.stdout | default('')) and 'compress=zstd' in (_f07.stdout | default('')) else 'FAIL'),
+            'detalle': (_f07.stdout | default('no disponible') | trim)
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F08 — Snapper configurado
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F08 — Verificar configuración Snapper"
+      ansible.builtin.command: snapper list-configs
+      register: _f08
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F08
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F08',
+            'nombre': 'Snapper configurado (config data)',
+            'estado': ('PASS' if 'data' in (_f08.stdout | default('')) else 'FAIL'),
+            'detalle': (_f08.stdout | default('sin configuraciones') | trim)[:80]
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F09 — Escritura y lectura en almacenamiento
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "F09 — Escribir fichero de prueba"
+      ansible.builtin.copy:
+        dest: "{{ nas_data_mount }}/.test_funcional_ansible"
+        content: "prueba_funcional_{{ ansible_date_time.iso8601 }}\n"
+        mode: "0644"
+      register: _f09_write
+      failed_when: false
+
+    - name: "F09 — Leer fichero de prueba"
+      ansible.builtin.command: cat {{ nas_data_mount }}/.test_funcional_ansible
+      register: _f09_read
+      changed_when: false
+      failed_when: false
+      when: _f09_write is not failed
+
+    - name: "F09 — Eliminar fichero de prueba"
+      ansible.builtin.file:
+        path: "{{ nas_data_mount }}/.test_funcional_ansible"
+        state: absent
+      failed_when: false
+
+    - name: Registrar F09
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F09',
+            'nombre': 'Escritura/lectura en almacenamiento',
+            'estado': ('PASS' if (_f09_write is not failed) and (_f09_read.rc | default(1) == 0) else 'FAIL'),
+            'detalle': ('Lectura/escritura OK en ' + nas_data_mount) if (_f09_write is not failed) else 'Error de escritura'
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # F10–F18 — Servicios y configuración
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: Obtener estado de todos los servicios
+      ansible.builtin.service_facts:
+
+    # F10 — Servicio Samba (smbd)
+    - name: Registrar F10
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F10',
+            'nombre': 'Servicio Samba (smbd)',
+            'estado': ('PASS' if ansible_facts.services['smbd.service'] is defined and ansible_facts.services['smbd.service'].state == 'running' else 'FAIL'),
+            'detalle': 'smbd: ' + (ansible_facts.services['smbd.service'].state | default('no encontrado'))
+          }] }}
+
+    # F11 — Shares Samba configurados
+    - name: "F11 — Verificar shares Samba con testparm"
+      ansible.builtin.shell: testparm -s 2>/dev/null
+      register: _f11
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F11
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F11',
+            'nombre': 'Shares Samba (datos, fotos, backups)',
+            'estado': ('PASS' if 'datos' in (_f11.stdout | default('')) and 'fotos' in (_f11.stdout | default('')) and 'backups' in (_f11.stdout | default('')) else 'FAIL'),
+            'detalle': 'testparm OK' if _f11.rc == 0 else 'testparm falló'
+          }] }}
+
+    # F12 — Directorios de shares existen
+    - name: "F12 — Comprobar directorios de shares"
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: _f12
+      loop:
+        - "{{ nas_data_mount }}/datos"
+        - "{{ nas_data_mount }}/fotos"
+        - "{{ nas_data_mount }}/backups"
+
+    - name: Registrar F12
+      vars:
+        _existentes: "{{ _f12.results | selectattr('stat.exists', 'equalto', true) | list | length }}"
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F12',
+            'nombre': 'Directorios de shares existen',
+            'estado': ('PASS' if _existentes | int == 3 else 'FAIL'),
+            'detalle': _existentes | string + '/3 directorios existen'
+          }] }}
+
+    # F13 — Servicio NFS
+    - name: "F13 — Verificar servicio NFS habilitado"
+      ansible.builtin.command: systemctl is-enabled nfs-server.service
+      register: _f13_enabled
+      changed_when: false
+      failed_when: false
+
+    - name: "F13 — Verificar exports NFS activos"
+      ansible.builtin.command: exportfs -s
+      register: _f13_exports
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F13
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F13',
+            'nombre': 'Servicio NFS',
+            'estado': ('PASS' if _f13_enabled.stdout | default('') | trim == 'enabled' and _f13_exports.rc == 0 else 'FAIL'),
+            'detalle': 'nfs-server: ' + (_f13_enabled.stdout | default('desconocido') | trim) + ' | exports: ' + (_f13_exports.stdout_lines | default([]) | length | string) + ' activo(s)'
+          }] }}
+
+    # F14 — Exports NFS configurados
+    - name: "F14 — Verificar /etc/exports"
+      ansible.builtin.command: cat /etc/exports
+      register: _f14
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F14
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F14',
+            'nombre': 'Exports NFS configurados',
+            'estado': ('PASS' if (nas_data_mount + '/datos') in (_f14.stdout | default('')) else 'FAIL'),
+            'detalle': (_f14.stdout_lines | default([]) | length | string) + ' línea(s) en /etc/exports'
+          }] }}
+
+    # F15 — Timer de scrub Btrfs
+    - name: "F15 — Verificar timer de scrub"
+      ansible.builtin.command: systemctl is-active nas-btrfs-scrub.timer
+      register: _f15
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F15
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F15',
+            'nombre': 'Timer de scrub Btrfs',
+            'estado': ('PASS' if _f15.stdout | default('') | trim == 'active' else 'FAIL'),
+            'detalle': 'nas-btrfs-scrub.timer: ' + (_f15.stdout | default('desconocido') | trim)
+          }] }}
+
+    # F16 — Timer de backup
+    - name: "F16 — Verificar timer de backup"
+      ansible.builtin.command: systemctl is-active nas-backup.timer
+      register: _f16
+      changed_when: false
+      failed_when: false
+
+    - name: Registrar F16
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F16',
+            'nombre': 'Timer de backup',
+            'estado': ('PASS' if _f16.stdout | default('') | trim == 'active' else 'FAIL'),
+            'detalle': 'nas-backup.timer: ' + (_f16.stdout | default('desconocido') | trim)
+          }] }}
+
+    # F17 — Servicio cron
+    - name: Registrar F17
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F17',
+            'nombre': 'Servicio cron',
+            'estado': ('PASS' if ansible_facts.services['cron.service'] is defined and ansible_facts.services['cron.service'].state == 'running' else 'FAIL'),
+            'detalle': 'cron: ' + (ansible_facts.services['cron.service'].state | default('no encontrado'))
+          }] }}
+
+    # F18 — Servicio chrony (NTP)
+    - name: Registrar F18
+      ansible.builtin.set_fact:
+        resultados_funcionales: >-
+          {{ resultados_funcionales + [{
+            'id': 'F18',
+            'nombre': 'Servicio chrony (NTP)',
+            'estado': ('PASS' if ansible_facts.services['chrony.service'] is defined and ansible_facts.services['chrony.service'].state == 'running' else 'FAIL'),
+            'detalle': 'chrony: ' + (ansible_facts.services['chrony.service'].state | default('no encontrado'))
+          }] }}
+
+    # ══════════════════════════════════════════════════════════════════════════
+    #  RESUMEN
+    # ══════════════════════════════════════════════════════════════════════════
+    - name: "═══════════ RESUMEN PRUEBAS FUNCIONALES ═══════════"
+      ansible.builtin.debug:
+        msg: "{{ item.id }} │ {{ '✅' if item.estado == 'PASS' else '❌' }} {{ item.estado }} │ {{ item.nombre }}"
+      loop: "{{ resultados_funcionales }}"
+      loop_control:
+        label: "{{ item.id }}"
+
+    - name: "Estadísticas finales — Funcionales"
+      vars:
+        _pass: "{{ resultados_funcionales | selectattr('estado', 'equalto', 'PASS') | list | length }}"
+        _fail: "{{ resultados_funcionales | selectattr('estado', 'equalto', 'FAIL') | list | length }}"
+      ansible.builtin.debug:
+        msg: >-
+          ══ FUNCIONALES: {{ resultados_funcionales | length }} tests |
+          ✅ PASS: {{ _pass }} |
+          ❌ FAIL: {{ _fail }} ══
